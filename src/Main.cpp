@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <memory>
+#include <set>
 
 #include "Structure.hpp"
 #include "Atom.hpp"
@@ -68,9 +69,11 @@ static void mergeAdjacentSegments(std::vector<Domain>& domains) {
 }
 
 static void printUsage(const char* prog) {
-  std::cerr << "Usage: " << prog << " <input> [-o prefix] [-f pdb|cif|pml|json|fasta|all ...] [-s naive|removed] [--include-path] [-v|-vv]\n";
+  std::cerr << "Usage: " << prog << " <input> [-o prefix] [-f pdb|cif|pml|json|fasta|all ...] [-s naive|removed] [--chain id ...] [--single-chain] [--include-path] [-v|-vv]\n";
   std::cerr << "  -v              print domain listing to stdout\n";
   std::cerr << "  -vv             print computation details to stdout (exclusive with -v)\n";
+  std::cerr << "  --chain id ...  restrict processing to the given chain(s) (auth_asym_id)\n";
+  std::cerr << "  --single-chain  never merge domains across different chains\n";
   std::cerr << "  --include-path  include source file path in _pdp.source_path (CIF output)\n";
 }
 
@@ -85,6 +88,8 @@ int main(int argc, char* argv[]) {
   OutFlags outflags;
   DomainStage outstage = DomainStage::REMOVED;
   int verbosity = 0;
+  std::vector<std::string> chainIds;
+  bool singleChainMode = false;
 
   for (int i = 2; i < argc; i++) {
     std::string arg = argv[i];
@@ -126,6 +131,19 @@ int main(int argc, char* argv[]) {
         std::cerr << "Unknown stage '" << stage << "'. Use naive or removed.\n";
         return 1;
       }
+    } else if (arg == "--chain") {
+      int consumed = 0;
+      while (i + 1 < argc && argv[i+1][0] != '-') {
+        chainIds.push_back(argv[++i]);
+        consumed++;
+      }
+      if (consumed == 0) {
+        std::cerr << "--chain requires at least one chain id.\n";
+        printUsage(argv[0]);
+        return 1;
+      }
+    } else if (arg == "--single-chain") {
+      singleChainMode = true;
     } else if (arg == "--include-path") {
       outflags.include_path = true;
     } else {
@@ -136,11 +154,13 @@ int main(int argc, char* argv[]) {
   }
 
   PDPParameters::VERBOSE = (verbosity >= 2);
+  PDPParameters::SINGLE_CHAIN_MODE = singleChainMode;
+  std::set<std::string> chainFilter(chainIds.begin(), chainIds.end());
 
   if (PDPParameters::VERBOSE) printf("[Main.cpp] ---------Reading structure\n");
   std::unique_ptr<Structure> s_ptr;
   try {
-    s_ptr = std::make_unique<Structure>(filename);
+    s_ptr = std::make_unique<Structure>(filename, chainFilter);
   } catch (const std::exception& e) {
     std::cerr << argv[0] << ": error while reading structure '" << filename << "': " << e.what() << "\n";
     return 1;
@@ -161,6 +181,18 @@ int main(int argc, char* argv[]) {
   
   if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Get Repr atoms\n");
   std::vector<Atom> ca = s.getRepresentativeAtomArray();
+
+  std::vector<std::string> chainsProcessed;
+  if (!chainIds.empty()) {
+    chainsProcessed = chainIds;
+  } else {
+    std::set<std::string> seenChainNames;
+    for (Atom& a : ca) {
+      if (seenChainNames.insert(a.getChain()).second) {
+        chainsProcessed.push_back(a.getChain());
+      }
+    }
+  }
 
   if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Get Repr atoms Done\n");
   if (PDPParameters::VERBOSE) printf("[Main.cpp]---------distMat creation\n");
@@ -192,7 +224,7 @@ int main(int argc, char* argv[]) {
 
   if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Clustering domains\n");
   std::vector<Domain> domains = cutDomain.getDomains();
-  domains = ClusterDomains::cluster(domains, pdpMatrix);
+  domains = ClusterDomains::cluster(domains, pdpMatrix, ca);
   if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Clustering domains Done\n");
 
   resolveOriginalCoords(domains, ca);
@@ -231,7 +263,7 @@ int main(int argc, char* argv[]) {
   }
   if (formats.size()>0){
     try {
-      writeDomainFiles(domains, naive_domains, s, outprefix, formats, filename, is_naive, outflags.include_path);
+      writeDomainFiles(domains, naive_domains, s, outprefix, formats, filename, is_naive, outflags.include_path, chainsProcessed, singleChainMode);
     } catch (const std::exception& e) {
       std::cerr << argv[0] << ": error while writing output (prefix '" << outprefix << "'): " << e.what() << "\n";
       return 1;

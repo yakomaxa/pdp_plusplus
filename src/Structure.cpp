@@ -5,6 +5,7 @@
 //  Created by Koya Sakuma on 2023/03/23.
 //
 #include <iostream>
+#include <stdexcept>
 #include "Structure.hpp"
 #include "PDPParameters.hpp"
 
@@ -33,7 +34,8 @@ static std::vector<std::vector<std::string>> extractPdpRows(
   return rows;
 }
 
-Structure::Structure(std::string filename){
+Structure::Structure(std::string filename, const std::set<std::string>& chainFilter){
+  this->chainFilter = chainFilter;
   gemmi::MaybeGzipped inputfile(filename);
   gemmi::CoorFormat infileformat = gemmi::coor_format_from_ext(inputfile.basepath());
   if(infileformat == gemmi::CoorFormat::Mmcif || infileformat == gemmi::CoorFormat::Mmjson){
@@ -51,12 +53,17 @@ Structure::Structure(std::string filename){
  
   this->numResidues = 0;
   int n_model = 0;
+  std::set<std::string> seenChains;
   for (gemmi::Model& model : this->structure.models){
     n_model += 1;
     if (n_model > 1){
       break;
     }
     for (gemmi::Chain& chain : model.chains) {
+      if (!this->chainFilter.empty() && !this->chainFilter.count(chain.name)){
+	continue;
+      }
+      seenChains.insert(chain.name);
       for (gemmi::ResidueSpan& sub : chain.subchains()){
 	std::string sub_id = sub.subchain_id();
 	if ( sub.length() <= PDPParameters::MIN_CHAIN_LENGTH){
@@ -86,6 +93,31 @@ Structure::Structure(std::string filename){
       }
     }
   }
+
+  if (!this->chainFilter.empty()){
+    std::string missing;
+    for (const std::string& requested : this->chainFilter){
+      if (!seenChains.count(requested)){
+	if (!missing.empty()) missing += ", ";
+	missing += requested;
+      }
+    }
+    if (!missing.empty()){
+      std::set<std::string> availableSet;
+      for (gemmi::Model& model : this->structure.models){
+	for (gemmi::Chain& chain : model.chains){
+	  availableSet.insert(chain.name);
+	}
+	break;
+      }
+      std::string available;
+      for (const std::string& name : availableSet){
+	if (!available.empty()) available += ", ";
+	available += name;
+      }
+      throw std::runtime_error("chain '" + missing + "' not found (available: " + available + ")");
+    }
+  }
 };
 
 std::vector<Atom> Structure::getRepresentativeAtomArray(){
@@ -102,6 +134,9 @@ std::vector<Atom> Structure::getRepresentativeAtomArray(){
       break;
     }
     for (gemmi::Chain& chain : model.chains) {
+      if (!this->chainFilter.empty() && !this->chainFilter.count(chain.name)){
+	continue;
+      }
       for (gemmi::ResidueSpan& sub : chain.subchains()){
 	if (sub.length() <= PDPParameters::MIN_CHAIN_LENGTH){
 	  continue;

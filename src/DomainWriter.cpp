@@ -177,7 +177,9 @@ void writeDomainFiles(std::vector<Domain>& domains,
                       std::vector<std::string>& OutFormats,
                       const std::string& input_path,
 		      bool is_naive,
-                      bool include_path
+                      bool include_path,
+                      const std::vector<std::string>& chains_processed,
+                      bool single_chain_mode
 		      ) {
   const std::string timestamp = makeTimestamp();
   const std::string source_id = getSourceId(s.structure);
@@ -280,7 +282,7 @@ void writeDomainFiles(std::vector<Domain>& domains,
     }
   }
   if (json_flag == 1) {
-    writeDomainJson(naive_domains, data_for_json, tf_table, prefix, OutFormats, is_naive);
+    writeDomainJson(naive_domains, data_for_json, tf_table, prefix, OutFormats, is_naive, chains_processed, single_chain_mode);
   }
 }
 
@@ -289,7 +291,9 @@ void writeDomainJson(std::vector<Domain>& naive_domains,
 		     const std::vector<std::string>& tf_table,
                      const std::string& prefix,
 		     const std::vector<std::string>& OutFormats,
-		     bool is_naive) {
+		     bool is_naive,
+		     const std::vector<std::string>& chains_processed,
+		     bool single_chain_mode) {
   std::string filename = prefix + ".json";
   std::ofstream out(filename);
   if (!out) {
@@ -310,7 +314,13 @@ void writeDomainJson(std::vector<Domain>& naive_domains,
     }  
   }
     
-  out << "{\"domain_data\": [\n";
+  out << "{\"chains_processed\": [";
+  for (size_t ci = 0; ci < chains_processed.size(); ci++) {
+    out << "\"" << chains_processed[ci] << "\"";
+    if (ci + 1 < chains_processed.size()) out << ", ";
+  }
+  out << "], \"single_chain_mode\": " << (single_chain_mode ? "true" : "false") << ",\n";
+  out << "\"domain_data\": [\n";
   for (int di = 0; di < (int)naive_domains.size(); di++) {
     Domain& dom = naive_domains[di];
     std::string survived = tf_table[di];
