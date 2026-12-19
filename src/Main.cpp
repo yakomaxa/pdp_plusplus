@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <memory>
 
 #include "Structure.hpp"
 #include "Atom.hpp"
@@ -137,8 +138,15 @@ int main(int argc, char* argv[]) {
   PDPParameters::VERBOSE = (verbosity >= 2);
 
   if (PDPParameters::VERBOSE) printf("[Main.cpp] ---------Reading structure\n");
-  Structure s(filename);
-  
+  std::unique_ptr<Structure> s_ptr;
+  try {
+    s_ptr = std::make_unique<Structure>(filename);
+  } catch (const std::exception& e) {
+    std::cerr << argv[0] << ": error while reading structure '" << filename << "': " << e.what() << "\n";
+    return 1;
+  }
+  Structure& s = *s_ptr;
+
   if (s.numResidues <=  PDPParameters::MIN_STRUCT_SIZE){
     if (verbosity >= 1){
       std::cout << "[Main.cpp] PDP skipped input file " <<  argv[1] << " as this structure has C-alpha atoms less than or equal to " << PDPParameters::MIN_STRUCT_SIZE << std::endl;
@@ -222,7 +230,12 @@ int main(int argc, char* argv[]) {
     formats.push_back("JSON");
   }
   if (formats.size()>0){
-    writeDomainFiles(domains, naive_domains, s, outprefix, formats, filename, is_naive, outflags.include_path);
+    try {
+      writeDomainFiles(domains, naive_domains, s, outprefix, formats, filename, is_naive, outflags.include_path);
+    } catch (const std::exception& e) {
+      std::cerr << argv[0] << ": error while writing output (prefix '" << outprefix << "'): " << e.what() << "\n";
+      return 1;
+    }
   }
 
   return 0;

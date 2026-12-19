@@ -30,9 +30,16 @@ PDPDistanceMatrix GetDistanceMatrix::getDistanceMatrix(std::vector<Atom>& protei
   float dy=0;
   float dz=0;
   
-  //std::vector<std::vector<int>> dist(PDPParameters::MAXLEN+5,
-  //				     std::vector<int>(PDPParameters::MAXLEN+5));
-  std::vector<std::vector<int>> dist(PDPParameters::MAXLEN,std::vector<int>(PDPParameters::MAXLEN));
+  // Padded by +5 beyond MAXLEN: the COND3/COND4 boundary checks below allow
+  // j up to protein.size()-3 and protein.size()-4 respectively while still
+  // indexing dist[...][j+3]/dist[...][j+4], which reaches exactly MAXLEN
+  // (one past the last valid unpadded index) at the boundary. The padding
+  // cells are never written to a nonzero value and are never read by any
+  // code outside this function (all downstream consumers only index within
+  // [0, protein.size())), so they just give those boundary reads a safe
+  // zero instead of undefined behavior.
+  std::vector<std::vector<int>> dist(PDPParameters::MAXLEN+5,
+				     std::vector<int>(PDPParameters::MAXLEN+5));
   int i,j;
   float d,dt1,dt2,dt3,dt4;
   int nc=0;  

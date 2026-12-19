@@ -70,18 +70,17 @@ static DomainSeq filterDomainStructure(Domain& dom,
 	      }
 	    }
 	  }
-	  gemmi::ResidueSpan polymer=out_chain.get_polymer();
-	  if (!polymer.empty()){
-	    std::string seq = gemmi::make_one_letter_sequence(polymer);
-	    std::vector<std::string> data_tmp  =  {std::to_string(si),
-						   "auth_asym_id", chain.name,
-						   "auth_seq_id", std::to_string(seg.getFromOrg()), std::to_string(seg.getToOrg()), seq};
-	    data_for_json.push_back(data_tmp);
-	    fasta += ">auth_asym_id=" + chain.name + " segment=" + std::to_string(si) + " start:auth_seq_id=" + std::to_string(seg.getFromOrg()) + " end:auth_seq_id=" + std::to_string(seg.getToOrg())  + "\n" + seq + "\n";
 	  if (!out_chain.residues.empty()){
+	    gemmi::ResidueSpan polymer=out_chain.get_polymer();
+	    if (!polymer.empty()){
+	      std::string seq = gemmi::make_one_letter_sequence(polymer);
+	      std::vector<std::string> data_tmp  =  {std::to_string(si),
+						     "auth_asym_id", chain.name,
+						     "auth_seq_id", std::to_string(seg.getFromOrg()), std::to_string(seg.getToOrg()), seq};
+	      data_for_json.push_back(data_tmp);
+	      fasta += ">auth_asym_id=" + chain.name + " segment=" + std::to_string(si) + " start:auth_seq_id=" + std::to_string(seg.getFromOrg()) + " end:auth_seq_id=" + std::to_string(seg.getToOrg())  + "\n" + seq + "\n";
+	    }
 	    out_model.chains.push_back(std::move(out_chain));
-	  }
-
 	  }
 	}else{
 	  for (gemmi::ResidueSpan& sub : chain.subchains()){
@@ -89,22 +88,28 @@ static DomainSeq filterDomainStructure(Domain& dom,
 	    std::string sub_id = sub.subchain_id();
 	    if (seg.getChain() == sub_id){
 	      for (gemmi::Residue& res : sub) {
+		if (!is_integer(res.label_seq.str())){
+		  // residue has no usable label_seq_id (e.g. no C-alpha was
+		  // found for it in Structure.cpp, so it was never backfilled);
+		  // it cannot be matched against a segment range, so skip it.
+		  continue;
+		}
 		int seqid = std::stoi(res.label_seq.str());
 		if (seqid >= seg.getFromOrg() && seqid <= seg.getToOrg()){
 		  out_chain.residues.push_back(res);
 		}
 	      }
 	    }
-	    gemmi::ResidueSpan polymer=out_chain.get_polymer();
-	    if (!polymer.empty()){
-	      std::string seq = gemmi::make_one_letter_sequence(out_chain.get_polymer());
-	      std::vector<std::string> data_tmp  =  {std::to_string(si),
-						     "label_asym_id", sub_id,
-						     "label_seq_id", std::to_string(seg.getFromOrg()), std::to_string(seg.getToOrg()), seq};
-	      data_for_json.push_back(data_tmp);
-	      fasta += ">label_asym_id=" + sub_id + " segment=" + std::to_string(si) + " start:label_seq_id=" + std::to_string(seg.getFromOrg()) + " end:label_seq_id=" + std::to_string(seg.getToOrg())  + "\n" + seq + "\n";
-	    }
 	    if (!out_chain.residues.empty()){
+	      gemmi::ResidueSpan polymer=out_chain.get_polymer();
+	      if (!polymer.empty()){
+		std::string seq = gemmi::make_one_letter_sequence(polymer);
+		std::vector<std::string> data_tmp  =  {std::to_string(si),
+						       "label_asym_id", sub_id,
+						       "label_seq_id", std::to_string(seg.getFromOrg()), std::to_string(seg.getToOrg()), seq};
+		data_for_json.push_back(data_tmp);
+		fasta += ">label_asym_id=" + sub_id + " segment=" + std::to_string(si) + " start:label_seq_id=" + std::to_string(seg.getFromOrg()) + " end:label_seq_id=" + std::to_string(seg.getToOrg())  + "\n" + seq + "\n";
+	      }
 	      out_model.chains.push_back(std::move(out_chain));
 	    }
 	  }

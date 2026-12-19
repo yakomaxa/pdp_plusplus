@@ -20,6 +20,7 @@
 #include "./gemmi/util.hpp"
 #include <gemmi/to_mmcif.hpp>
 
+bool is_integer(const std::string& s);
 
 class Structure{
 private:
