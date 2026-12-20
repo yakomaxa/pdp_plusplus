@@ -4,6 +4,7 @@
 //
 //  Created by Koya Sakuma on 2023/03/23.
 //
+#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 #include "Structure.hpp"
@@ -11,11 +12,29 @@
 
 bool is_integer(const std::string& s) {
     if (s.empty()) return false;
-    size_t start = (s[0] == '-') ? 1 : 0;    
+    size_t start = (s[0] == '-') ? 1 : 0;
     if (start == 1 && s.size() == 1) return false;
     return std::all_of(s.begin() + start, s.end(), [](unsigned char c) {
         return std::isdigit(c);
     });
+}
+
+// Picks exactly one atom named `name` from `residue`, even when alternate
+// locations (altloc) duplicate it. Preference: an atom with no altloc set
+// (the unambiguous case) wins outright; otherwise the alphabetically
+// earliest altloc present for this atom wins (A before B before C, ...),
+// since a hand-edited/truncated file may only carry a later letter (e.g.
+// only "B") for some residues while carrying "A" for others.
+static const gemmi::Atom* pickAtomByAltloc(const gemmi::Residue& residue,
+                                            const std::string& name,
+                                            gemmi::El el) {
+  const gemmi::Atom* best = nullptr;
+  for (const gemmi::Atom& atom : residue.atoms) {
+    if (atom.name != name || atom.element != el) continue;
+    if (atom.altloc == '\0') return &atom;
+    if (best == nullptr || atom.altloc < best->altloc) best = &atom;
+  }
+  return best;
 }
 
 static std::vector<std::vector<std::string>> extractPdpRows(
@@ -76,11 +95,8 @@ Structure::Structure(std::string filename, const std::set<std::string>& chainFil
 	//int resi = 1;
 	int num_calpha_of_chain = 0;
 	for (gemmi::Residue& residue : sub) {
-	  for (const gemmi::Atom &atom : residue.atoms) {
-	    std::string elementname = atom.element.name();
-	    if (atom.name == "CA" && elementname == "C"){
-	      num_calpha_of_chain  += 1;
-	    }
+	  if (pickAtomByAltloc(residue, "CA", gemmi::El::C) != nullptr){
+	    num_calpha_of_chain += 1;
 	  }
 	}
 	if (num_calpha_of_chain <= PDPParameters::MIN_CHAIN_LENGTH){
@@ -124,7 +140,6 @@ std::vector<Atom> Structure::getRepresentativeAtomArray(){
   std::vector<Atom> Atoms(this->numResidues);
   int index=-1;
   int resi=0;
-  int CA_flag=0;
   int chainid=0;
   int maxindex=0;
   int n_model = 0;
@@ -144,11 +159,8 @@ std::vector<Atom> Structure::getRepresentativeAtomArray(){
 	std::string sub_id = sub.subchain_id();
 	int num_calpha_of_chain = 0;
 	for (gemmi::Residue& residue : sub) {
-	  for (const gemmi::Atom &atom : residue.atoms) {
-	    std::string elementname = atom.element.name();
-	    if (atom.name == "CA" && elementname == "C"){
-	      num_calpha_of_chain += 1;
-	    }
+	  if (pickAtomByAltloc(residue, "CA", gemmi::El::C) != nullptr){
+	    num_calpha_of_chain += 1;
 	  }
 	}
 	if (num_calpha_of_chain <= PDPParameters::MIN_CHAIN_LENGTH){
@@ -156,62 +168,60 @@ std::vector<Atom> Structure::getRepresentativeAtomArray(){
 	}
 	int chain_has_calpha = 0;
 	for (gemmi::Residue& residue : sub) {
-	  CA_flag=0;
-	  for (const gemmi::Atom &atom : residue.atoms) {
-	    std::string elementname = atom.element.name();
-	    if (atom.name == "CA" && elementname == "C"){
-	      index += 1;
-	      Atoms[index].setX(atom.pos.x);
-	      Atoms[index].setY(atom.pos.y);
-	      Atoms[index].setZ(atom.pos.z);
-	      if (PDPParameters::INPUT_FILETYPE == "pdb"){
-		Atoms[index].setChain(chain.name);
-		resi=stoi(residue.seqid.str());
-	      }else{
-		if (!is_integer(residue.label_seq.str()) || sub_id == ""){
-		  // deal with ill mmCIF. label_seq_id is not integer OR sub_id is blank -> do not assume it's a good mmCIF.
-		  if (PDPParameters::VERBOSE){
-		    std::cout <<  "[Structure.cpp] Falling back to PDB-like read-mode as the input seems to be mmCIF but does not have label_(asym_id|seq_id) items. Maybe this is an mmCIF file generated from PDB file." << std::endl; 
-		    if(!is_integer(residue.label_seq.str())){
-		      std::cout << "[Structure.cpp]: As label_seq =" <<  residue.label_seq.str() << " for the residue with residue.name=" << residue.name << " label_asym_id=" << sub_id << " and auth_asym_id=" << chain.name  <<  " seems not to be integer, residue.seqid = " << residue.seqid.str() << " is copied to label_seq (i.e. label_seq_id for subchain) and the process actually uses auth_label_id" << std::endl;
-		    }
-		    if (sub_id == ""){
-		      std::cout << "[Structure.cpp]: As label_asym_id (subchain id in terms of gemmi) seems to be blank (=[" << sub_id << "]) so that we use auth_asym_id=" << chain.name  << std::endl;
-		    }
+	  const gemmi::Atom* caAtom = pickAtomByAltloc(residue, "CA", gemmi::El::C);
+	  if (caAtom != nullptr){
+	    index += 1;
+	    Atoms[index].setX(caAtom->pos.x);
+	    Atoms[index].setY(caAtom->pos.y);
+	    Atoms[index].setZ(caAtom->pos.z);
+	    if (PDPParameters::INPUT_FILETYPE == "pdb"){
+	      Atoms[index].setChain(chain.name);
+	      resi=stoi(residue.seqid.str());
+	    }else{
+	      if (!is_integer(residue.label_seq.str()) || sub_id == ""){
+		// deal with ill mmCIF. label_seq_id is not integer OR sub_id is blank -> do not assume it's a good mmCIF.
+		if (PDPParameters::VERBOSE){
+		  std::cout <<  "[Structure.cpp] Falling back to PDB-like read-mode as the input seems to be mmCIF but does not have label_(asym_id|seq_id) items. Maybe this is an mmCIF file generated from PDB file." << std::endl;
+		  if(!is_integer(residue.label_seq.str())){
+		    std::cout << "[Structure.cpp]: As label_seq =" <<  residue.label_seq.str() << " for the residue with residue.name=" << residue.name << " label_asym_id=" << sub_id << " and auth_asym_id=" << chain.name  <<  " seems not to be integer, residue.seqid = " << residue.seqid.str() << " is copied to label_seq (i.e. label_seq_id for subchain) and the process actually uses auth_label_id" << std::endl;
 		  }
-		  // overwrite label_seq if label_seq_id is not integer
-		  if (!is_integer(residue.label_seq.str())){
-		    residue.label_seq = stoi(residue.seqid.str()) ;
+		  if (sub_id == ""){
+		    std::cout << "[Structure.cpp]: As label_asym_id (subchain id in terms of gemmi) seems to be blank (=[" << sub_id << "]) so that we use auth_asym_id=" << chain.name  << std::endl;
 		  }
-		  // use auth_seq_id instead
-		  resi = stoi(residue.seqid.str()) ;
-		  Atoms[index].setChain(chain.name);
-		}else{
-		  // Here's the actual logic for well-written mmCIF.
-		  Atoms[index].setChain(sub_id);
-		  resi=stoi(residue.label_seq.str());
 		}
+		// overwrite label_seq if label_seq_id is not integer
+		if (!is_integer(residue.label_seq.str())){
+		  residue.label_seq = stoi(residue.seqid.str()) ;
+		}
+		// use auth_seq_id instead
+		resi = stoi(residue.seqid.str()) ;
+		Atoms[index].setChain(chain.name);
+	      }else{
+		// Here's the actual logic for well-written mmCIF.
+		Atoms[index].setChain(sub_id);
+		resi=stoi(residue.label_seq.str());
 	      }
-
-	      Atoms[index].setIndexOrg(resi);
-	      Atoms[index].setChainId(chainid);
-	      Atoms[index].setResidue(residue.name);
-	      if (PDPParameters::VERBOSE){
-		std::cout  << "[Structure.cpp] " << index << "-th Representative atom coordinate was taken from: chain = [" <<  Atoms[index].getChain() << "] Residue number (label or auth) = [" << Atoms[index].getIndexOrg() << "] Internally assigned chainID = ["<< Atoms[index].getChainId()  << "] Residue name = [" << Atoms[index].getResidue() << "]" <<  std::endl;
-	      }
-	      if (maxindex < index){
-		maxindex = index;
-	      }	      
-	      CA_flag=1;
-	      chain_has_calpha = 1;
 	    }
-	    if (atom.name == "CB" && elementname == "C" && CA_flag == 1){
+
+	    Atoms[index].setIndexOrg(resi);
+	    Atoms[index].setChainId(chainid);
+	    Atoms[index].setResidue(residue.name);
+	    if (PDPParameters::VERBOSE){
+	      std::cout  << "[Structure.cpp] " << index << "-th Representative atom coordinate was taken from: chain = [" <<  Atoms[index].getChain() << "] Residue number (label or auth) = [" << Atoms[index].getIndexOrg() << "] Internally assigned chainID = ["<< Atoms[index].getChainId()  << "] Residue name = [" << Atoms[index].getResidue() << "]" <<  std::endl;
+	    }
+	    if (maxindex < index){
+	      maxindex = index;
+	    }
+	    chain_has_calpha = 1;
+
+	    const gemmi::Atom* cbAtom = pickAtomByAltloc(residue, "CB", gemmi::El::C);
+	    if (cbAtom != nullptr){
 	      if (PDPParameters::VERBOSE){
 		std::cout  << "[Structure.cpp] " << index << "-th Representative atom coordinate was updated to C-beta from: chain = [" <<  Atoms[index].getChain() << "] Residue number (label or auth) = [" << Atoms[index].getIndexOrg() << "] Internally assigned chainID = ["<< Atoms[index].getChainId()  << "] Residue name = [" << Atoms[index].getResidue() << "]" <<  std::endl;
 	      }
-	      Atoms[index].setX(atom.pos.x);
-	      Atoms[index].setY(atom.pos.y);
-	      Atoms[index].setZ(atom.pos.z);
+	      Atoms[index].setX(cbAtom->pos.x);
+	      Atoms[index].setY(cbAtom->pos.y);
+	      Atoms[index].setZ(cbAtom->pos.z);
 	    }
 	  }
 	}
