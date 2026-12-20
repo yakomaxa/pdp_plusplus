@@ -167,84 +167,100 @@ int main(int argc, char* argv[]) {
   }
   Structure& s = *s_ptr;
 
-  if (s.numResidues <=  PDPParameters::MIN_STRUCT_SIZE){
-    if (verbosity >= 1){
-      std::cout << "[Main.cpp] PDP skipped input file " <<  argv[1] << " as this structure has C-alpha atoms less than or equal to " << PDPParameters::MIN_STRUCT_SIZE << std::endl;
-    }
-    return 1;
+  const bool tooSmall = (s.numResidues <= PDPParameters::MIN_STRUCT_SIZE);
+  if (tooSmall && verbosity >= 1){
+    std::cout << "[Main.cpp] PDP found input file " <<  argv[1] << " has C-alpha atoms less than or equal to " << PDPParameters::MIN_STRUCT_SIZE << "; no domains will be reported." << std::endl;
   }
-  
+
   if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Reading structure Done\n");
 
-  PDPParameters param;
-  param.setMAXLEN(s.numResidues);
-  
-  if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Get Repr atoms\n");
-  std::vector<Atom> ca = s.getRepresentativeAtomArray();
-
+  std::vector<Domain> domains;
+  std::vector<Domain> naive_domains;
   std::vector<std::string> chainsProcessed;
-  if (!chainIds.empty()) {
-    chainsProcessed = chainIds;
-  } else {
-    std::set<std::string> seenChainNames;
-    for (Atom& a : ca) {
-      if (seenChainNames.insert(a.getChain()).second) {
-        chainsProcessed.push_back(a.getChain());
+
+  if (!tooSmall) {
+    PDPParameters param;
+    param.setMAXLEN(s.numResidues);
+
+    if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Get Repr atoms\n");
+    std::vector<Atom> ca = s.getRepresentativeAtomArray();
+
+    if (!chainIds.empty()) {
+      chainsProcessed = chainIds;
+    } else {
+      std::set<std::string> seenChainNames;
+      for (Atom& a : ca) {
+        if (seenChainNames.insert(a.getChain()).second) {
+          chainsProcessed.push_back(a.getChain());
+        }
       }
     }
+
+    if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Get Repr atoms Done\n");
+    if (PDPParameters::VERBOSE) printf("[Main.cpp]---------distMat creation\n");
+    PDPDistanceMatrix pdpMatrix = GetDistanceMatrix().getDistanceMatrix(ca);
+    if (PDPParameters::VERBOSE) printf("[Main.cpp]---------distMat creation Done\n");
+
+    if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Setting domain info\n");
+    Domain dom;
+    dom.setId("testDomain");
+    dom.setSize((int)ca.size());
+    dom.setNseg(1);
+    dom.getSegmentAtPos(0).setFrom(0);
+    dom.getSegmentAtPos(0).setTo((int)ca.size() - 1);
+    if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Setting domain info done\n");
+
+    s.tailofchain.pop_back();
+    std::vector<int> init_cutsites;
+    for (int i : s.tailofchain) {
+      if (PDPParameters::VERBOSE) printf("[Main.cpp] ADDING INITAIAL SITE%i\n", i);
+      init_cutsites.push_back(i + 1);
+    }
+
+    if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Initial splitting\n");
+    CutSites cutSites;
+    CutValues val;
+    CutDomain cutDomain(ca, pdpMatrix, init_cutsites);
+    cutDomain.cutDomain(dom, cutSites, pdpMatrix, val);
+    if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Initial splitting done\n");
+
+    if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Clustering domains\n");
+    domains = cutDomain.getDomains();
+    domains = ClusterDomains::cluster(domains, pdpMatrix, ca);
+    if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Clustering domains Done\n");
+
+    resolveOriginalCoords(domains, ca);
+
+    if (verbosity >= 1) listdomains(domains);
+
+    mergeAdjacentSegments(domains);
+
+    if (PDPParameters::VERBOSE) listdomains(domains);
+    if (outflags.pml) listdomains(domains, outprefix + "_naive.pml");
+
+    naive_domains = domains;
+
+    if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Cleanup\n");
+    ShortSegmentRemover::cleanup(domains);
+    if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Cleanup Done\nFINAL!!\n");
+    if (PDPParameters::VERBOSE) listdomains(domains);
+    if (outflags.pml) listdomains(domains, outprefix + "_removed.pml");
+  } else {
+    if (!chainIds.empty()) {
+      chainsProcessed = chainIds;
+    } else if (!s.structure.models.empty()) {
+      std::set<std::string> seenChainNames;
+      for (gemmi::Chain& chain : s.structure.models[0].chains) {
+        if (seenChainNames.insert(chain.name).second) {
+          chainsProcessed.push_back(chain.name);
+        }
+      }
+    }
+    if (outflags.pml) {
+      listdomains(domains, outprefix + "_naive.pml");
+      listdomains(domains, outprefix + "_removed.pml");
+    }
   }
-
-  if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Get Repr atoms Done\n");
-  if (PDPParameters::VERBOSE) printf("[Main.cpp]---------distMat creation\n");
-  PDPDistanceMatrix pdpMatrix = GetDistanceMatrix().getDistanceMatrix(ca);
-  if (PDPParameters::VERBOSE) printf("[Main.cpp]---------distMat creation Done\n");
-
-  if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Setting domain info\n");
-  Domain dom;
-  dom.setId("testDomain");
-  dom.setSize((int)ca.size());
-  dom.setNseg(1);
-  dom.getSegmentAtPos(0).setFrom(0);
-  dom.getSegmentAtPos(0).setTo((int)ca.size() - 1);
-  if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Setting domain info done\n");
-
-  s.tailofchain.pop_back();
-  std::vector<int> init_cutsites;
-  for (int i : s.tailofchain) {
-    if (PDPParameters::VERBOSE) printf("[Main.cpp] ADDING INITAIAL SITE%i\n", i);
-    init_cutsites.push_back(i + 1);
-  }
-
-  if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Initial splitting\n");
-  CutSites cutSites;
-  CutValues val;
-  CutDomain cutDomain(ca, pdpMatrix, init_cutsites);
-  cutDomain.cutDomain(dom, cutSites, pdpMatrix, val);
-  if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Initial splitting done\n");
-
-  if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Clustering domains\n");
-  std::vector<Domain> domains = cutDomain.getDomains();
-  domains = ClusterDomains::cluster(domains, pdpMatrix, ca);
-  if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Clustering domains Done\n");
-
-  resolveOriginalCoords(domains, ca);
-
-
-
-  if (verbosity >= 1) listdomains(domains);
-
-  mergeAdjacentSegments(domains);
-
-  if (PDPParameters::VERBOSE) listdomains(domains);
-  if (outflags.pml) listdomains(domains, outprefix + "_naive.pml");
-
-  std::vector<Domain> naive_domains = domains;
-
-  if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Cleanup\n");
-  ShortSegmentRemover::cleanup(domains);
-  if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Cleanup Done\nFINAL!!\n");
-  if (PDPParameters::VERBOSE) listdomains(domains);
-  if (outflags.pml) listdomains(domains, outprefix + "_removed.pml");
 
   //std::vector<Domain>& dump_domains = (outstage == DomainStage::NAIVE) ? naive_domains : domains;
   bool is_naive = (outstage == DomainStage::NAIVE);
