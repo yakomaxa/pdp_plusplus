@@ -120,10 +120,12 @@ std::vector<Domain> combine(std::vector<Domain> &domains, int Si, int Sj, double
 
 std::vector<Domain> ClusterDomains::cluster(
                             std::vector<Domain>& domains,
-                            PDPDistanceMatrix& pdpDistMatrix){
+                            PDPDistanceMatrix& pdpDistMatrix,
+                            std::vector<Atom>& ca){
 
   bool verbose_cluster = PDPParameters::VERBOSE;
   ClusterDomains::ndom = (int)domains.size();
+  ClusterDomains::visibleDomains.clear();
   int Si = -1;
   int Sj = -1;
   int Sis = -1;
@@ -159,6 +161,13 @@ std::vector<Domain> ClusterDomains::cluster(
     d1 = domains.at(i);
     for(int j=i ;j<ClusterDomains::ndom;j++) {
       d2 = domains.at(j);
+      if (PDPParameters::SINGLE_CHAIN_MODE && i != j){
+	int chainIdI = ca[d1.getSegmentAtPos(0).getFrom()].getChainId();
+	int chainIdJ = ca[d2.getSegmentAtPos(0).getFrom()].getChainId();
+	if (chainIdI != chainIdJ){
+	  continue;
+	}
+      }
       if (ClusterDomains::isContacting(d1,d2,iclose_raw,jclose_raw,nclose_raw)){
 	i_can_contact[n_can]=i;
 	j_can_contact[n_can]=j;	    

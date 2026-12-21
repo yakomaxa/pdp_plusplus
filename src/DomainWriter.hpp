@@ -17,14 +17,18 @@ void writeDomainFiles(std::vector<Domain>& domains,
                       std::vector<std::string>&formats,
                       const std::string& input_path = "",
 		      bool is_naive = false,
-                      bool include_path = false);
+                      bool include_path = false,
+                      const std::vector<std::string>& chains_processed = {},
+                      bool single_chain_mode = false);
 
 void writeDomainJson(std::vector<Domain>& naive_domains,
 		     const std::vector<std::vector<std::vector<std::string>>>& data_for_json,
 		     const std::vector<std::string>& tf_table,
                      const std::string& prefix,
 		     const std::vector<std::string>& formats,
-		     bool is_naive)  ;
+		     bool is_naive,
+		     const std::vector<std::string>& chains_processed,
+		     bool single_chain_mode)  ;
 
 class DomainSeq {
 public:

@@ -6,7 +6,78 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- `--chain <id> [<id> ...]`: restrict a run to specific chain(s), matched
+  against `auth_asym_id` (`gemmi::Chain::name`). Filtering is applied
+  identically in both the C-alpha counting pass and the atom-array fill
+  pass in `Structure.cpp`, so excluded chains never enter `numResidues` or
+  the representative-atom array — no special-casing needed downstream.
+  Requesting a chain id that isn't present throws a clean, descriptive
+  error (`chain '...' not found (available: ...)`), caught by the
+  existing reading-stage `try`/`catch` in `Main.cpp`.
+- `--single-chain`: never merge domains across different chains, i.e. the
+  classic per-chain domain parsing behavior instead of this
+  re-implementation's default oligomer-aware cross-chain merging. Chain
+  boundaries already force a per-chain initial split before any de novo
+  cutting (`CutDomain.cpp`/`Main.cpp`'s `init_cutsites`), so the only
+  change needed is a chain-identity guard in `ClusterDomains::cluster()`'s
+  merge-candidate loop (`PDPParameters::SINGLE_CHAIN_MODE`, checked via
+  `Atom::getChainId()`) that skips forming any candidate pair whose two
+  domains come from different chains. Since both features operate
+  upstream of `DomainWriter.cpp`, domain indexing, file naming, and JSON
+  schema stay identical across all mode combinations — no per-chain
+  re-invocation of the binary or post-hoc renumbering needed.
+- JSON output gains two top-level provenance keys alongside
+  `"domain_data"`: `"chains_processed"` (the chain list actually used, by
+  request or auto-detected from the structure) and `"single_chain_mode"`
+  (bool), so a saved JSON is self-describing about which mode produced it.
+
 ### Fixed
+- `Structure.cpp`: a residue with alternate locations (altloc) had every
+  altloc copy of its CA/CB atom matched independently, so it was counted
+  and placed into the representative-atom array once per altloc instead
+  of once per residue — inflating `numResidues` and corrupting the
+  chain-boundary/contiguous-index assumptions used throughout cutting and
+  clustering (confirmed on a real structure with whole-chain dual
+  conformers: `numResidues` was inflated ~2x). Added `pickAtomByAltloc()`,
+  which picks exactly one atom per residue: an atom with no altloc set
+  wins outright (the unambiguous case); otherwise the alphabetically
+  earliest altloc actually present for that atom wins (`A` before `B`
+  before `C`, ...), so a hand-edited file missing `A` for some residues
+  still resolves correctly from whichever letter it has. This only
+  changes how `Structure.cpp` builds its own internal analysis array; it
+  never mutates the shared `gemmi::Structure`, so per-domain CIF/PDB
+  output written by `DomainWriter.cpp` continues to retain every altloc
+  atom untouched.
+- `DomainWriter.cpp` / `Main.cpp`: `writeDomainJson()` was only reachable
+  when at least one domain survived `ShortSegmentRemover::cleanup()`
+  (`json_flag` was set inside a loop branch skipped for every domain that
+  didn't survive), so a too-fragmented structure silently produced no
+  JSON at all even when `-f json` was requested. Whether JSON is wanted is
+  now derived from `OutFormats` directly, independent of per-domain
+  survival, so JSON is always written — listing every naive domain with
+  `"survived_cleanup": "False"` when nothing survives cleanup, or
+  `"domain_data": []` when the input is too small to even attempt cutting
+  (`Main.cpp` now skips only the numeric pipeline for that case, not
+  output writing, and returns exit 0 since finding zero domains isn't an
+  error).
+- `DomainWriter.cpp`: fixed a real segfault found while testing the above:
+  PDB input missing `TER` records leaves every residue's `entity_type`
+  unset, so `gemmi::Chain::get_polymer()` returns an empty span and
+  `filterDomainStructure()` silently skipped pushing a JSON entry for
+  that segment — breaking the 1:1 correspondence between
+  `dom.getNseg()` and `data_for_json[di]` that `writeDomainJson()`
+  assumes, causing an out-of-bounds read. Swapped `get_polymer()` for
+  `whole()` (the chain is already our own pre-filtered subset, so the
+  extra entity-type filtering was redundant in the normal case and lossy
+  in this one) — recovers the real sequence instead of needing a
+  placeholder. Unaffected on the mmCIF side, where `entity_type` is
+  always filled via a fallback heuristic regardless of optional metadata.
+- `ClusterDomains.cpp`: `ClusterDomains::visibleDomains` (a static vector)
+  was only ever appended to, never cleared, across calls to `cluster()`.
+  Harmless while `cluster()` was called exactly once per process, but a
+  real latent bug for any future caller that invokes it more than once in
+  the same process. Now cleared at the top of `cluster()`.
 - `DomainWriter.cpp`: guard the mmCIF `label_seq_id` lookup with the existing
   `is_integer()` check before calling `std::stoi` on it. A residue with no
   C-alpha atom never gets `label_seq` backfilled by `Structure.cpp`, so

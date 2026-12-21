@@ -31,6 +31,7 @@ public:
     static std::string INPUT_FILETYPE;
   
     static bool VERBOSE;
+    static bool SINGLE_CHAIN_MODE;
 
 
   void setMAXLEN(int maxlen);

@@ -24,6 +24,7 @@ const int PDPParameters::MIN_CHAIN_LENGTH = 3;
 const int PDPParameters::MIN_STRUCT_SIZE = 3;
 std::string PDPParameters::INPUT_FILETYPE;
 bool PDPParameters::VERBOSE = false;
+bool PDPParameters::SINGLE_CHAIN_MODE = false;
 
 void PDPParameters::setMAXLEN(int MAXLEN){
   this->MAXLEN = MAXLEN;

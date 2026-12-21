@@ -71,7 +71,7 @@ static DomainSeq filterDomainStructure(Domain& dom,
 	    }
 	  }
 	  if (!out_chain.residues.empty()){
-	    gemmi::ResidueSpan polymer=out_chain.get_polymer();
+	    gemmi::ResidueSpan polymer=out_chain.whole();
 	    if (!polymer.empty()){
 	      std::string seq = gemmi::make_one_letter_sequence(polymer);
 	      std::vector<std::string> data_tmp  =  {std::to_string(si),
@@ -101,7 +101,7 @@ static DomainSeq filterDomainStructure(Domain& dom,
 	      }
 	    }
 	    if (!out_chain.residues.empty()){
-	      gemmi::ResidueSpan polymer=out_chain.get_polymer();
+	      gemmi::ResidueSpan polymer=out_chain.whole();
 	      if (!polymer.empty()){
 		std::string seq = gemmi::make_one_letter_sequence(polymer);
 		std::vector<std::string> data_tmp  =  {std::to_string(si),
@@ -177,7 +177,9 @@ void writeDomainFiles(std::vector<Domain>& domains,
                       std::vector<std::string>& OutFormats,
                       const std::string& input_path,
 		      bool is_naive,
-                      bool include_path
+                      bool include_path,
+                      const std::vector<std::string>& chains_processed,
+                      bool single_chain_mode
 		      ) {
   const std::string timestamp = makeTimestamp();
   const std::string source_id = getSourceId(s.structure);
@@ -194,8 +196,9 @@ void writeDomainFiles(std::vector<Domain>& domains,
 
   std::vector<std::vector<std::vector<std::string>>> data_for_json;
   std::vector<std::string> tf_table;
-  
-  int json_flag = 0; 
+
+  const bool want_json = std::find(OutFormats.begin(), OutFormats.end(), "JSON") != OutFormats.end();
+
   for (int di = 0; di < total; di++) {
     DomainSeq output = filterDomainStructure(naive_domains[di], s.structure);
     std::string survived = survivedCleanup(naive_domains[di]) ? "True" : "False";
@@ -273,14 +276,10 @@ void writeDomainFiles(std::vector<Domain>& domains,
 	}
 	out << out_sequence;
       }
-
-      if (format == "JSON") {
-	json_flag = 1;
-      }
     }
   }
-  if (json_flag == 1) {
-    writeDomainJson(naive_domains, data_for_json, tf_table, prefix, OutFormats, is_naive);
+  if (want_json) {
+    writeDomainJson(naive_domains, data_for_json, tf_table, prefix, OutFormats, is_naive, chains_processed, single_chain_mode);
   }
 }
 
@@ -289,7 +288,9 @@ void writeDomainJson(std::vector<Domain>& naive_domains,
 		     const std::vector<std::string>& tf_table,
                      const std::string& prefix,
 		     const std::vector<std::string>& OutFormats,
-		     bool is_naive) {
+		     bool is_naive,
+		     const std::vector<std::string>& chains_processed,
+		     bool single_chain_mode) {
   std::string filename = prefix + ".json";
   std::ofstream out(filename);
   if (!out) {
@@ -310,7 +311,13 @@ void writeDomainJson(std::vector<Domain>& naive_domains,
     }  
   }
     
-  out << "{\"domain_data\": [\n";
+  out << "{\"chains_processed\": [";
+  for (size_t ci = 0; ci < chains_processed.size(); ci++) {
+    out << "\"" << chains_processed[ci] << "\"";
+    if (ci + 1 < chains_processed.size()) out << ", ";
+  }
+  out << "], \"single_chain_mode\": " << (single_chain_mode ? "true" : "false") << ",\n";
+  out << "\"domain_data\": [\n";
   for (int di = 0; di < (int)naive_domains.size(); di++) {
     Domain& dom = naive_domains[di];
     std::string survived = tf_table[di];

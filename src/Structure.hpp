@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <vector>
 #include <string>
+#include <set>
 #include <zlib.h>
 
 #include "Atom.hpp"
@@ -29,7 +30,8 @@ public:
     gemmi::Structure structure;
     int numResidues;
     std::vector<std::vector<std::string>> pdp_rows;
-    Structure(std::string filename);
+    std::set<std::string> chainFilter;
+    Structure(std::string filename, const std::set<std::string>& chainFilter = {});
     std::vector<Atom> getRepresentativeAtomArray();
     std::vector<int> tailofchain;
 };
