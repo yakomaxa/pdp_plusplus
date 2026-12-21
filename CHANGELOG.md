@@ -33,6 +33,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (bool), so a saved JSON is self-describing about which mode produced it.
 
 ### Fixed
+- `CutDomain.cpp`: the "double cut" branch of `CutDomain::cutDomain()`
+  indexed `dom2` with `dom1.getNseg()` instead of `dom2.getNseg()` when
+  appending a segment lying entirely between the two cut sites — a
+  copy/paste slip from the `dom1` branch directly above it, present
+  since the project's second commit. `Domain::getSegmentAtPos()`
+  auto-grows its backing vector with default-constructed `Segment(0,0)`
+  objects for any skipped index, so this wrote the real segment at the
+  wrong (too-high) slot and left a zero-initialized filler behind it; as
+  `dom2`'s real segment count later caught up, that filler became a
+  "legitimate" 1-residue segment pointing at array index 0, silently
+  duplicating whichever residue happened to be first in whatever array
+  was being processed (confirmed: residue 66 of `7xpa.cif` chain A
+  appearing in two domains at once — and, once merging runs, in domains
+  from different chains under `--single-chain`, though the duplication
+  itself has nothing to do with chain merging). Verified against the
+  three `problematic_original_behavior/del_*.pdb` cases that already
+  matched the original PDP C program byte-for-byte — still identical
+  post-fix, confirming the buggy branch wasn't exercised by those
+  simpler cases and nothing regressed.
 - `Structure.cpp`: a residue with alternate locations (altloc) had every
   altloc copy of its CA/CB atom matched independently, so it was counted
   and placed into the representative-atom array once per altloc instead
