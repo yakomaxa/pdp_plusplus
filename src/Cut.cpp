@@ -5,6 +5,26 @@
 #include "PDPDistanceMatrix.hpp"
 #include "PDPParameters.hpp"
 
+// ENDSEND is a looser margin meant for the true N/C-terminus of a
+// single-chain protein -- the only case the original (single-chain-only)
+// PDP algorithm was ever run against, and the only case we have validated
+// output to defer to. In a multi-chain structure, the naive from==0 /
+// to==ca.size()-1 checks only recognize the very first and very last chain
+// (by array position) as having a "true" terminus; every other chain's own
+// N/C-terminus looks "internal" purely by chance of where it sits in the
+// concatenated array. Extending ENDSEND to every chain's own terminus
+// (tried first) turns out to be the wrong direction: ENDSEND's looser
+// margin is what lets a lower-scoring-but-structurally-worse candidate
+// through in the first place (confirmed on 7dns.cif: chain A's cut was
+// only "correct" by the accident of landing on the stricter ENDS margin,
+// and loosening it to match chain B's ENDSEND dragged A down to the same
+// wrong answer, rather than pulling B up to the right one). So for
+// multi-chain input, ENDSEND never applies -- only a genuinely
+// single-chain input keeps the original behavior, unchanged.
+static bool isSingleChain(std::vector<Atom>& ca) {
+  return ca.empty() || ca.back().getChainId() == ca.front().getChainId();
+}
+
 int Cut::cut(std::vector<Atom>& ca,Domain& dom,CutValues& val,
              std::vector<std::vector<int>>& dist,
              PDPDistanceMatrix& pdpMatrix){
@@ -182,18 +202,18 @@ int Cut::cut(std::vector<Atom>& ca,Domain& dom,CutValues& val,
 	printf("[Cut.cpp] data %i  %i      %i      %f      %f      %i      %i      %f\n",k,size1,size2,x,y,max_contacts[k],contacts[k],contact_density[k]);
       }
       
-      if(from==0){
+      if(isSingleChain(ca) && from==0){
 	endsf = PDPParameters::ENDSEND;
       }else{
 	endsf = PDPParameters::ENDS;
       };
-      
-      if(to==(int)ca.size()-1){
+
+      if(isSingleChain(ca) && to==(int)ca.size()-1){
 	endst = PDPParameters::ENDSEND;
       }else{
 	endst = PDPParameters::ENDS;
       };
-      
+
       //      if((contact_density[k])<val.s_min && k > from + endsf && k< to - endst) {
       //	val.s_min = (contact_density[k]);
       //	site_min=k+1;
@@ -258,17 +278,17 @@ int Cut::cut(std::vector<Atom>& ca,Domain& dom,CutValues& val,
     for(int kseg=0;kseg<dom.getNseg();kseg++) {
       from=dom.getSegmentAtPos(kseg).getFrom();
       to=dom.getSegmentAtPos(kseg).getTo();
-      if(from==0){
-	endsf = PDPParameters::ENDSEND;		      
+      if(isSingleChain(ca) && from==0){
+	endsf = PDPParameters::ENDSEND;
       }else{
 	endsf = PDPParameters::ENDS;
       };
-      if(to==(int)ca.size()-1){
+      if(isSingleChain(ca) && to==(int)ca.size()-1){
 	endst = PDPParameters::ENDSEND;
       }else{
 	endst = PDPParameters::ENDS;
       }
-      
+
       if(iclose[l]>from+endsf&&iclose[l]<to-endst){
 	iseg=kseg;
       }
