@@ -4,21 +4,49 @@
 class PDPParameters {
 public:
 
+    // Highest representative-atom array index reached for the structure
+    // currently being processed (effectively ca.size()-1). Used by
+    // Segment::operator< to offset chain IDs (chainid * maxIndex) so
+    // segments always sort by chain first, then by position within it.
     static int maxIndex ;
-  
+
+    // Cap on a domain's "size" term when computing the expected max_contacts
+    // normalization (Cut.cpp's single/double-cut scoring, ClusterDomains.cpp's
+    // merge scoring) -- keeps the empirical size^(1.x/3) scaling formulas
+    // from being evaluated at unrealistically large sizes.
     static const int MAXSIZE;
+    // The current structure's residue count. Despite the name, this is not
+    // a fixed ceiling -- it's reset per run via setMAXLEN(numResidues) in
+    // Main.cpp before each cut, and sizes the distance matrix (+5 padding)
+    // in GetDistanceMatrix.cpp.
     static int MAXLEN ;
-    static const int MAXDOM ;
-    static const int MAX_CUTS ;
-    static const int MIN_DOMAIN_LENGTH;
+    static const int MIN_DOMAIN_LENGTH; // ShortSegmentRemover: a domain whose total length is below this is discarded as too small to be a real domain.
+
+    // Minimum residues a candidate cut site must clear from a segment's own
+    // from/to boundary before Cut::cut() will even consider it (both single-
+    // and double-cut paths). ENDSEND is the looser of the two, meant for the
+    // true N/C-terminus of a single-chain input -- the only case the
+    // original single-chain-only PDP algorithm was ever validated against.
+    // For multi-chain input, ENDSEND never applies (see Cut.cpp) -- every
+    // chain boundary uses the stricter ENDS, regardless of where that chain
+    // sits in the concatenated residue array.
     static const int ENDS;
     static const int ENDSEND;
+
+    // Empirical size-scaling constants used in the expected-contact-count
+    // normalization formulas (pow(size,1.x/3)+RG-style terms), one pair for
+    // the de-novo single/double-cut scoring in Cut.cpp (RG, TD) and one pair
+    // for the domain-merge scoring in ClusterDomains.cpp (RG1, TD1).
     static const float RG1;
     static const float RG;
     static const float TD1;
     static const float TD;
+
+    // Bias added to a double-cut candidate's normalized score before
+    // comparing it against the best single-cut score (Cut.cpp) -- a double
+    // cut has to beat the best single cut by more than this margin to win,
+    // not just match it.
     static const float DBL;
-    static const int MAXCONT;
 
     static const float CUT_OFF_VALUE; /* decide to cut */
     static const float CUT_OFF_VALUE1; /* decide to combine */
@@ -26,16 +54,15 @@ public:
     static const float CUT_OFF_VALUE1S; /* decide to combine small domains */
     static const float CUT_OFF_VALUE1M; /* decide to combine medium domains */
 
-    static const int MIN_CHAIN_LENGTH;
-    static const int MIN_STRUCT_SIZE;
-    static std::string INPUT_FILETYPE;
-  
-    static bool VERBOSE;
-    static bool SINGLE_CHAIN_MODE;
+    static const int MIN_CHAIN_LENGTH; // Structure.cpp: a subchain with this many residues or fewer is excluded entirely (too short to be a real chain).
+    static const int MIN_STRUCT_SIZE; // Main.cpp: below this many C-alpha atoms, the whole structure is too small to attempt cutting at all.
+    static std::string INPUT_FILETYPE; // "pdb" or "pdbx", set once per run; selects auth_seq_id-based vs label_seq_id-based residue numbering throughout Structure.cpp/DomainWriter.cpp.
+
+    static bool VERBOSE; // -vv: print internal computation detail.
+    static bool SINGLE_CHAIN_MODE; // --single-chain: ClusterDomains::cluster() refuses to merge domains whose residues come from different chains.
 
 
   void setMAXLEN(int maxlen);
 };
 
 #endif /* PDPPARAMETERS_H */
-
