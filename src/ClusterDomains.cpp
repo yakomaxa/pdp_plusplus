@@ -23,43 +23,6 @@ ClusterDomains::ClusterDomains(){
 }
 
 
-int calc_S(const int a1,
-            const int b1,
-            const int a2,
-            const int b2,
-            PDPDistanceMatrix & pdpDistMatrix) {
-
-    int contacts = 0;
-    std::vector<std::vector<int>> dist = pdpDistMatrix.getDist();
-
-    for (int i = a1; i <= b1; i++) {
-        for (int j = a2; j <= b2; j++) {
-            contacts += dist[i][j];
-        }
-    }
-
-    return contacts;
-};
-
-int ClusterDomains::getTotalContacts(std::vector<Domain>& domains,PDPDistanceMatrix& pdpDistMatrix,Domain& i,Domain& j) {
-  int total_contacts = 0;
-  std::vector<std::vector<int>> dist = pdpDistMatrix.getDist();
-  for(int k=0; k<i.getNseg(); k++) {
-    int a1=i.getSegmentAtPos(k).getFrom();
-    int b1=i.getSegmentAtPos(k).getTo();      
-    for(int l=0; l<j.getNseg(); l++) {
-      int a2=j.getSegmentAtPos(l).getFrom();
-      int b2=j.getSegmentAtPos(l).getTo();
-      for (int ii = a1; ii <= b1; ii++) {
-        for (int jj = a2; jj <= b2; jj++) {
-	  total_contacts += dist[ii][jj];;
-        }
-      }
-    }
-  }
-  return total_contacts;
-};
-
 int ClusterDomains::isContacting(Domain& i,Domain& j,const std::vector<int>& iclose, const std::vector<int>& jclose, int nclose) {
   for(int k=0; k<i.getNseg(); k++) {
     int fromi=i.getSegmentAtPos(k).getFrom();
