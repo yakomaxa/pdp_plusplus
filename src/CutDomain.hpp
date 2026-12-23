@@ -6,7 +6,6 @@
 #include "Atom.hpp"
 #include "PDPDistanceMatrix.hpp"
 #include "Domain.hpp"
-#include "CutSites.hpp"
 #include "CutValues.hpp"
 #include "Cut.hpp"
 
@@ -22,7 +21,7 @@ private:
 public:
   CutDomain(std::vector<Atom>& ca, PDPDistanceMatrix& pdpMatrix,std::vector<int>& init_cutsites);
   void cutDomain(Domain& dom,
-		 CutSites& cut_sites,PDPDistanceMatrix& pdpMatrix, CutValues& val);
+		 PDPDistanceMatrix& pdpMatrix, CutValues& val);
   std::vector<Domain> getDomains();
   
 };

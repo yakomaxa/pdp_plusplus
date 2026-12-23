@@ -1,4 +1,5 @@
 #include <math.h>
+#include <algorithm>
 #include "Cut.hpp"
 #include "Atom.hpp"
 #include "CutValues.hpp"

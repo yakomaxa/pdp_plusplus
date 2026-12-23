@@ -13,7 +13,6 @@ public:
 
     std::vector<Segment>& getSegments();
     Segment& getSegmentAtPos(int pos);
-    int getNSeg() const;
 
     bool operator<(const Domain& other) const;
 

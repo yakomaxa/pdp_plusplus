@@ -9,7 +9,7 @@ CutDomain::CutDomain(std::vector<Atom> &ca, PDPDistanceMatrix &pdpMatrix, std::v
     this->init_cutsites = init_cutsites;
 }
 
-void CutDomain::cutDomain(Domain& dom, CutSites& cut_sites,PDPDistanceMatrix& pdpMatrix, CutValues& val) {
+void CutDomain::cutDomain(Domain& dom, PDPDistanceMatrix& pdpMatrix, CutValues& val) {
   bool verbose_cut = PDPParameters::VERBOSE;;
   int site = -1;
   val.site2 = 0;
@@ -41,8 +41,6 @@ void CutDomain::cutDomain(Domain& dom, CutSites& cut_sites,PDPDistanceMatrix& pd
     return;
   }
     
-    cut_sites.addNcuts(1);
-    cut_sites.pushbackCutSites(site);
     if (verbose_cut){
       std::cout << "[CutDomain.cpp] CUT SITE1 = " << site << std::endl;
       std::cout << "[CutDomain.cpp] CUT SITE2 = " << val.site2 << std::endl;
@@ -166,7 +164,7 @@ void CutDomain::cutDomain(Domain& dom, CutSites& cut_sites,PDPDistanceMatrix& pd
     }
 
 
-    cutDomain(dom1, cut_sites, pdpMatrix, val);
+    cutDomain(dom1, pdpMatrix, val);
 
     /**
     if(verbose){
@@ -194,7 +192,7 @@ void CutDomain::cutDomain(Domain& dom, CutSites& cut_sites,PDPDistanceMatrix& pd
     }
 
     
-    cutDomain(dom2, cut_sites, pdpMatrix, val);
+    cutDomain(dom2, pdpMatrix, val);
 
 };
 
