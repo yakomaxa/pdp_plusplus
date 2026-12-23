@@ -443,13 +443,12 @@ int Cut::cut(std::vector<Atom>& ca,Domain& dom,CutValues& val,
     
     max_contacts[l] = (int)(x*y*10);
     if(size1>150){
-      // Confirmed against the original PDP source (cut.c): the original writes this
-      // discount to max_contacts[k], where k is left over (stale, C89-scoped) from the
-      // single-cut loop earlier in the same function -- not max_contacts[nc], the slot
-      // actually read two lines below. So in the real original, this large-domain
-      // discount never takes effect for double cuts; contact_density there is always
-      // computed against the undiscounted 10*x*y. Here we intentionally use the
-      // consistent index (l, matching contacts[l]/contact_density[l] below) rather than
+      // The original PDP is understood to apply this discount to a stale index left
+      // over from the single-cut loop earlier in the same function -- not the slot
+      // actually read two lines below. So in the original, this large-domain discount
+      // never takes effect for double cuts; contact_density there is always computed
+      // against the undiscounted 10*x*y. Here we intentionally use the consistent
+      // index (l, matching contacts[l]/contact_density[l] below) rather than
       // replicating that bug. Checked empirically (7xpa.cif, 9xuz.cif, >500 occurrences):
       // this branch is reachable but has never been observed to flip which cut gets
       // selected -- affected candidates were never close to the winning score either way.
