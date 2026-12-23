@@ -120,3 +120,20 @@ threshold to stop being split. There's no way around checking any chosen
 value against a broader regression set before relying on it -- this flag
 makes that experiment cheap to run, it doesn't make the judgment call for
 you.
+
+**The isolated fragment above is the easy case -- the real structure is
+worse.** `G1JSI4_515-1133.pdb` was cut out of a larger multidomain AF2
+model, `G1JSI4_AF-F1-model_v6.cif` (1133 residues, 9 domains at default).
+Running the *full* model, the LRR region never gets evaluated as a clean
+standalone 619-residue domain the way the isolated fragment did -- the
+recursion first groups it together with part of the *preceding* domain
+(416-512) into one 718-residue candidate, and cuts that at `s_min =
+0.417286`, a score that doesn't appear anywhere in the isolated-fragment
+trace. Getting that cut to stop requires dropping `--cut-off-value` below
+`0.40`, not `0.46` -- and even then, the result is `domain 6 = [416,
+1133]`, which swallows the preceding domain along with the LRR rather
+than cleanly isolating 513-1133. Dropping further to `0.35` cascades into
+merging yet another neighboring domain (`[151, 1133]`). In context, "lower
+the global cutoff" and "start merging whatever's structurally next door"
+turn out to be the same knob -- the isolated fragment's clean fix doesn't
+transfer to the structure it came from.
