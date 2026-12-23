@@ -317,6 +317,28 @@ void writeDomainJson(std::vector<Domain>& naive_domains,
     if (ci + 1 < chains_processed.size()) out << ", ";
   }
   out << "], \"single_chain_mode\": " << (single_chain_mode ? "true" : "false") << ",\n";
+  // Full effective parameter set for this run (defaults or CLI-overridden via
+  // the --helpfull flags in Main.cpp) -- always emitted, not just the ones
+  // a user overrode, so a result is self-describing without needing the
+  // original invocation.
+  out << "\"parameters\": {"
+      << "\"cut_off_value\": " << PDPParameters::CUT_OFF_VALUE << ", "
+      << "\"cut_off_value1\": " << PDPParameters::CUT_OFF_VALUE1 << ", "
+      << "\"cut_off_value2\": " << PDPParameters::CUT_OFF_VALUE2 << ", "
+      << "\"cut_off_value1s\": " << PDPParameters::CUT_OFF_VALUE1S << ", "
+      << "\"cut_off_value1m\": " << PDPParameters::CUT_OFF_VALUE1M << ", "
+      << "\"ends_margin\": " << PDPParameters::ENDS << ", "
+      << "\"endsend_margin\": " << PDPParameters::ENDSEND << ", "
+      << "\"rg\": " << PDPParameters::RG << ", "
+      << "\"rg1\": " << PDPParameters::RG1 << ", "
+      << "\"td\": " << PDPParameters::TD << ", "
+      << "\"td1\": " << PDPParameters::TD1 << ", "
+      << "\"double_cut_bias\": " << PDPParameters::DBL << ", "
+      << "\"max_size\": " << PDPParameters::MAXSIZE << ", "
+      << "\"min_domain_length\": " << PDPParameters::MIN_DOMAIN_LENGTH << ", "
+      << "\"min_chain_length\": " << PDPParameters::MIN_CHAIN_LENGTH << ", "
+      << "\"min_struct_size\": " << PDPParameters::MIN_STRUCT_SIZE
+      << "},\n";
   out << "\"domain_data\": [\n";
   for (int di = 0; di < (int)naive_domains.size(); di++) {
     Domain& dom = naive_domains[di];
