@@ -14,13 +14,14 @@ public:
     // normalization (Cut.cpp's single/double-cut scoring, ClusterDomains.cpp's
     // merge scoring) -- keeps the empirical size^(1.x/3) scaling formulas
     // from being evaluated at unrealistically large sizes.
-    static const int MAXSIZE;
+    // Tunable via --max-size; see Main.cpp's --helpfull.
+    static int MAXSIZE;
     // The current structure's residue count. Despite the name, this is not
     // a fixed ceiling -- it's reset per run via setMAXLEN(numResidues) in
     // Main.cpp before each cut, and sizes the distance matrix (+5 padding)
     // in GetDistanceMatrix.cpp.
     static int MAXLEN ;
-    static const int MIN_DOMAIN_LENGTH; // ShortSegmentRemover: a domain whose total length is below this is discarded as too small to be a real domain.
+    static int MIN_DOMAIN_LENGTH; // ShortSegmentRemover: a domain whose total length is below this is discarded as too small to be a real domain. Tunable via --min-domain-length.
 
     // Minimum residues a candidate cut site must clear from a segment's own
     // from/to boundary before Cut::cut() will even consider it (both single-
@@ -30,32 +31,37 @@ public:
     // For multi-chain input, ENDSEND never applies (see Cut.cpp) -- every
     // chain boundary uses the stricter ENDS, regardless of where that chain
     // sits in the concatenated residue array.
-    static const int ENDS;
-    static const int ENDSEND;
+    // Tunable via --ends-margin / --endsend-margin; see Main.cpp's --helpfull.
+    static int ENDS;
+    static int ENDSEND;
 
     // Empirical size-scaling constants used in the expected-contact-count
     // normalization formulas (pow(size,1.x/3)+RG-style terms), one pair for
     // the de-novo single/double-cut scoring in Cut.cpp (RG, TD) and one pair
     // for the domain-merge scoring in ClusterDomains.cpp (RG1, TD1).
-    static const float RG1;
-    static const float RG;
-    static const float TD1;
-    static const float TD;
+    // Tunable via --rg / --rg1 / --td / --td1; see Main.cpp's --helpfull.
+    static float RG1;
+    static float RG;
+    static float TD1;
+    static float TD;
 
     // Bias added to a double-cut candidate's normalized score before
     // comparing it against the best single-cut score (Cut.cpp) -- a double
     // cut has to beat the best single cut by more than this margin to win,
-    // not just match it.
-    static const float DBL;
+    // not just match it. Tunable via --double-cut-bias.
+    static float DBL;
 
-    static const float CUT_OFF_VALUE; /* decide to cut */
-    static const float CUT_OFF_VALUE1; /* decide to combine */
-    static const float CUT_OFF_VALUE2; /* decide to double cut */
-    static const float CUT_OFF_VALUE1S; /* decide to combine small domains */
-    static const float CUT_OFF_VALUE1M; /* decide to combine medium domains */
+    // Tunable via --cut-off-value / --cut-off-value1 / --cut-off-value2 /
+    // --cut-off-value1s / --cut-off-value1m; see Main.cpp's --helpfull for
+    // the mapping to the original PDP's -CUT/-CUT1/-CUT2/-CUT1S/-CUT1M flags.
+    static float CUT_OFF_VALUE; /* decide to cut */
+    static float CUT_OFF_VALUE1; /* decide to combine */
+    static float CUT_OFF_VALUE2; /* decide to double cut */
+    static float CUT_OFF_VALUE1S; /* decide to combine small domains */
+    static float CUT_OFF_VALUE1M; /* decide to combine medium domains */
 
-    static const int MIN_CHAIN_LENGTH; // Structure.cpp: a subchain with this many residues or fewer is excluded entirely (too short to be a real chain).
-    static const int MIN_STRUCT_SIZE; // Main.cpp: below this many C-alpha atoms, the whole structure is too small to attempt cutting at all.
+    static int MIN_CHAIN_LENGTH; // Structure.cpp: a subchain with this many residues or fewer is excluded entirely (too short to be a real chain). Tunable via --min-chain-length.
+    static int MIN_STRUCT_SIZE; // Main.cpp: below this many C-alpha atoms, the whole structure is too small to attempt cutting at all. Tunable via --min-struct-size.
     static std::string INPUT_FILETYPE; // "pdb" or "pdbx", set once per run; selects auth_seq_id-based vs label_seq_id-based residue numbering throughout Structure.cpp/DomainWriter.cpp.
 
     static bool VERBOSE; // -vv: print internal computation detail.

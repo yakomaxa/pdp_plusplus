@@ -1,4 +1,7 @@
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <limits>
 #include <memory>
 #include <set>
 
@@ -67,16 +70,63 @@ static void mergeAdjacentSegments(std::vector<Domain>& domains) {
   }
 }
 
-static void printUsage(const char* prog) {
+static void printUsage(const char* prog, bool full = false) {
   std::cerr << "Usage: " << prog << " <input> [-o prefix] [-f pdb|cif|pml|json|fasta|all ...] [-s naive|removed] [--chain id ...] [--single-chain] [--include-path] [-v|-vv]\n";
   std::cerr << "  -v              print domain listing to stdout\n";
   std::cerr << "  -vv             print computation details to stdout (exclusive with -v)\n";
   std::cerr << "  --chain id ...  restrict processing to the given chain(s) (auth_asym_id)\n";
   std::cerr << "  --single-chain  never merge domains across different chains\n";
   std::cerr << "  --include-path  include source file path in _pdp.source_path (CIF output)\n";
+  if (!full) {
+    std::cerr << "  --helpfull      show advanced algorithm-tuning parameters\n";
+    return;
+  }
+  std::cerr << "\nAdvanced algorithm-tuning parameters (defaults match the original PDP):\n";
+  std::cerr << "  --cut-off-value <v>      decide to cut (default 0.50) [original PDP: -CUT]\n";
+  std::cerr << "  --cut-off-value1 <v>     decide to combine (default 0.29) [original PDP: -CUT1]\n";
+  std::cerr << "  --cut-off-value2 <v>     decide to double cut (default 0.44) [original PDP: -CUT2]\n";
+  std::cerr << "  --cut-off-value1s <v>    decide to combine small domains (default 0.19) [original PDP: -CUT1S]\n";
+  std::cerr << "  --cut-off-value1m <v>    decide to combine medium domains (default 0.21) [original PDP: -CUT1M]\n";
+  std::cerr << "  --ends-margin <n>        min. margin from a non-terminal segment boundary for a candidate cut site (default 12)\n";
+  std::cerr << "  --endsend-margin <n>     min. margin at the true chain terminus, single-chain input only (default 9)\n";
+  std::cerr << "  --rg <v>                 size-scaling additive constant, de novo cut scoring (default 0.0)\n";
+  std::cerr << "  --rg1 <v>                size-scaling additive constant, domain-merge scoring (default 1.0)\n";
+  std::cerr << "  --td <v>                 size-scaling constant, de novo cut scoring (default 25.0)\n";
+  std::cerr << "  --td1 <v>                size-scaling constant, domain-merge scoring (default 40.0)\n";
+  std::cerr << "  --double-cut-bias <v>    margin a double cut must beat the best single cut by (default 0.05)\n";
+  std::cerr << "  --max-size <n>           cap on domain size used in the max-contacts normalization (default 350)\n";
+  std::cerr << "  --min-domain-length <n>  domains shorter than this are discarded (default 35)\n";
+  std::cerr << "  --min-chain-length <n>   chains shorter than this are excluded entirely (default 3)\n";
+  std::cerr << "  --min-struct-size <n>    structures with this many C-alpha atoms or fewer are skipped entirely (default 3)\n";
+  std::cerr << "  (the -CUT* names above are the original PDP's own flag names, listed here only for reference; there is no separate short form in pdp++)\n";
+}
+
+// Minimal boundary-input validation: reject anything that isn't a finite,
+// non-negative number. No further sanity-checking (e.g. CUT_OFF_VALUE1S <
+// CUT_OFF_VALUE1M < CUT_OFF_VALUE1, or CUT_OFF_VALUE in [0,1]) is intentional --
+// these are tuning knobs for a power-user tool, not validated against each
+// other.
+static bool parseNonNegativeFloat(const char* s, float& out) {
+  char* end = nullptr;
+  double v = std::strtod(s, &end);
+  if (end == s || *end != '\0' || !std::isfinite(v) || v < 0) return false;
+  out = (float)v;
+  return true;
+}
+
+static bool parseNonNegativeInt(const char* s, int& out) {
+  char* end = nullptr;
+  long v = std::strtol(s, &end, 10);
+  if (end == s || *end != '\0' || v < 0 || v > std::numeric_limits<int>::max()) return false;
+  out = (int)v;
+  return true;
 }
 
 int main(int argc, char* argv[]) {
+  if (argc >= 2 && std::string(argv[1]) == "--helpfull") {
+    printUsage(argv[0], true);
+    return 0;
+  }
   if (argc < 2 || argv[1][0] == '-') {
     printUsage(argv[0]);
     return 1;
@@ -145,6 +195,89 @@ int main(int argc, char* argv[]) {
       singleChainMode = true;
     } else if (arg == "--include-path") {
       outflags.include_path = true;
+    } else if (arg == "--helpfull") {
+      printUsage(argv[0], true);
+      return 0;
+    } else if (arg == "--cut-off-value" && i + 1 < argc) {
+      if (!parseNonNegativeFloat(argv[++i], PDPParameters::CUT_OFF_VALUE)) {
+        std::cerr << "--cut-off-value requires a non-negative number.\n";
+        return 1;
+      }
+    } else if (arg == "--cut-off-value1" && i + 1 < argc) {
+      if (!parseNonNegativeFloat(argv[++i], PDPParameters::CUT_OFF_VALUE1)) {
+        std::cerr << "--cut-off-value1 requires a non-negative number.\n";
+        return 1;
+      }
+    } else if (arg == "--cut-off-value2" && i + 1 < argc) {
+      if (!parseNonNegativeFloat(argv[++i], PDPParameters::CUT_OFF_VALUE2)) {
+        std::cerr << "--cut-off-value2 requires a non-negative number.\n";
+        return 1;
+      }
+    } else if (arg == "--cut-off-value1s" && i + 1 < argc) {
+      if (!parseNonNegativeFloat(argv[++i], PDPParameters::CUT_OFF_VALUE1S)) {
+        std::cerr << "--cut-off-value1s requires a non-negative number.\n";
+        return 1;
+      }
+    } else if (arg == "--cut-off-value1m" && i + 1 < argc) {
+      if (!parseNonNegativeFloat(argv[++i], PDPParameters::CUT_OFF_VALUE1M)) {
+        std::cerr << "--cut-off-value1m requires a non-negative number.\n";
+        return 1;
+      }
+    } else if (arg == "--ends-margin" && i + 1 < argc) {
+      if (!parseNonNegativeInt(argv[++i], PDPParameters::ENDS)) {
+        std::cerr << "--ends-margin requires a non-negative integer.\n";
+        return 1;
+      }
+    } else if (arg == "--endsend-margin" && i + 1 < argc) {
+      if (!parseNonNegativeInt(argv[++i], PDPParameters::ENDSEND)) {
+        std::cerr << "--endsend-margin requires a non-negative integer.\n";
+        return 1;
+      }
+    } else if (arg == "--rg" && i + 1 < argc) {
+      if (!parseNonNegativeFloat(argv[++i], PDPParameters::RG)) {
+        std::cerr << "--rg requires a non-negative number.\n";
+        return 1;
+      }
+    } else if (arg == "--rg1" && i + 1 < argc) {
+      if (!parseNonNegativeFloat(argv[++i], PDPParameters::RG1)) {
+        std::cerr << "--rg1 requires a non-negative number.\n";
+        return 1;
+      }
+    } else if (arg == "--td" && i + 1 < argc) {
+      if (!parseNonNegativeFloat(argv[++i], PDPParameters::TD)) {
+        std::cerr << "--td requires a non-negative number.\n";
+        return 1;
+      }
+    } else if (arg == "--td1" && i + 1 < argc) {
+      if (!parseNonNegativeFloat(argv[++i], PDPParameters::TD1)) {
+        std::cerr << "--td1 requires a non-negative number.\n";
+        return 1;
+      }
+    } else if (arg == "--double-cut-bias" && i + 1 < argc) {
+      if (!parseNonNegativeFloat(argv[++i], PDPParameters::DBL)) {
+        std::cerr << "--double-cut-bias requires a non-negative number.\n";
+        return 1;
+      }
+    } else if (arg == "--max-size" && i + 1 < argc) {
+      if (!parseNonNegativeInt(argv[++i], PDPParameters::MAXSIZE)) {
+        std::cerr << "--max-size requires a non-negative integer.\n";
+        return 1;
+      }
+    } else if (arg == "--min-domain-length" && i + 1 < argc) {
+      if (!parseNonNegativeInt(argv[++i], PDPParameters::MIN_DOMAIN_LENGTH)) {
+        std::cerr << "--min-domain-length requires a non-negative integer.\n";
+        return 1;
+      }
+    } else if (arg == "--min-chain-length" && i + 1 < argc) {
+      if (!parseNonNegativeInt(argv[++i], PDPParameters::MIN_CHAIN_LENGTH)) {
+        std::cerr << "--min-chain-length requires a non-negative integer.\n";
+        return 1;
+      }
+    } else if (arg == "--min-struct-size" && i + 1 < argc) {
+      if (!parseNonNegativeInt(argv[++i], PDPParameters::MIN_STRUCT_SIZE)) {
+        std::cerr << "--min-struct-size requires a non-negative integer.\n";
+        return 1;
+      }
     } else {
       std::cerr << "Unknown argument: " << arg << "\n";
       printUsage(argv[0]);
