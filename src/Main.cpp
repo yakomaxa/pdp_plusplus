@@ -221,7 +221,12 @@ int main(int argc, char* argv[]) {
     CutSites cutSites;
     CutValues val;
     CutDomain cutDomain(ca, pdpMatrix, init_cutsites);
-    cutDomain.cutDomain(dom, cutSites, pdpMatrix, val);
+    try {
+      cutDomain.cutDomain(dom, cutSites, pdpMatrix, val);
+    } catch (const std::exception& e) {
+      std::cerr << argv[0] << ": error while cutting domains: " << e.what() << "\n";
+      return 1;
+    }
     if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Initial splitting done\n");
 
     if (PDPParameters::VERBOSE) printf("[Main.cpp]---------Clustering domains\n");
