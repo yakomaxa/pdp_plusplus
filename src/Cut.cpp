@@ -30,12 +30,18 @@ int Cut::cut(std::vector<Atom>& ca,Domain& dom,CutValues& val,
              std::vector<std::vector<int>>& dist,
              PDPDistanceMatrix& pdpMatrix){
   bool verbose = PDPParameters::VERBOSE;;    
+  // EXECUTOR (inspector-executor pattern; see docs/inspector-executor-pattern.md).
+  // iclose/jclose/nclose and iclose_raw/jclose_raw/nclose_raw are the sparse
+  // close-contact lists built once, up front, by GetDistanceMatrix.cpp's
+  // inspector pass. Below, both the single-cut and double-cut contact
+  // counting walk these lists instead of rescanning dense residue ranges --
+  // that's the whole point of having them.
   int nclose = pdpMatrix.getNclose();
   ////printf("nclose %i\n",nclose);
   std::vector<int> iclose = pdpMatrix.getIclose();
   std::vector<int> jclose = pdpMatrix.getJclose();
-  
-  
+
+
   int nclose_raw = pdpMatrix.getNclose_raw();
   std::vector<int> iclose_raw = pdpMatrix.getIclose_raw();
   std::vector<int> jclose_raw = pdpMatrix.getJclose_raw();
@@ -123,6 +129,10 @@ int Cut::cut(std::vector<Atom>& ca,Domain& dom,CutValues& val,
       size11=size1t+(k-from+1);
       size22=size2t+(to-k);
       //printf("---------Starting loop9\n");
+      // Walking the inspector's sparse pair list here, not a dense i/j range
+      // scan -- every pair this loop ever sees is already known to be a real
+      // contact, so there's no wasted zero-adding like the original's dense
+      // nested loops. See docs/inspector-executor-pattern.md.
       for (int n = 0; n < nclose_raw; n++){
 	i=iclose_raw[n];
 	j=jclose_raw[n];

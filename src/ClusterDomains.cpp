@@ -23,6 +23,13 @@ ClusterDomains::ClusterDomains(){
 }
 
 
+// EXECUTOR (inspector-executor pattern; see docs/inspector-executor-pattern.md).
+// iclose/jclose/nclose here are the same sparse close-contact lists
+// GetDistanceMatrix.cpp's inspector pass built once, up front, for the whole
+// structure. This is a cheap pre-filter: can domains i and j possibly touch
+// at all? If not, nobody downstream bothers computing a real contact count
+// for this pair (see the i_can_contact/j_can_contact loop in cluster()
+// below).
 int ClusterDomains::isContacting(Domain& i,Domain& j,const std::vector<int>& iclose, const std::vector<int>& jclose, int nclose) {
   for(int k=0; k<i.getNseg(); k++) {
     int fromi=i.getSegmentAtPos(k).getFrom();
@@ -60,6 +67,12 @@ std::vector<Domain> combine(std::vector<Domain> &domains, int Si, int Sj, double
 
   std::erase(ClusterDomains::visibleDomains,Sj);
   
+  // EXECUTOR, incremental update (see docs/inspector-executor-pattern.md).
+  // contacts[][] is the once-computed domain-pair contact cache built in
+  // cluster() below -- not rebuilt here, just updated additively. This is
+  // valid because Si and Sj's segments are disjoint: the merged domain's
+  // contact count against any other domain k is exactly the sum of Si's and
+  // Sj's counts against k. No residue ever gets re-scanned on a merge.
   for (int k : domains[Sj].getContacted()){
     domains[Si].removeContacted(k);
     domains[Si].pushbackContacted(k);
@@ -68,7 +81,7 @@ std::vector<Domain> combine(std::vector<Domain> &domains, int Si, int Sj, double
 
     domains[k].removeContacted(Sj);
     domains[Sj].removeContacted(k);
-    
+
     contacts[Si][k] += contacts[Sj][k];
     contacts[k][Si] += contacts[k][Sj];
   }
@@ -120,6 +133,10 @@ std::vector<Domain> ClusterDomains::cluster(
   std::vector<int> iclose_raw = pdpDistMatrix.getIclose_raw();
   std::vector<int> jclose_raw = pdpDistMatrix.getJclose_raw();
 
+  // EXECUTOR, pre-filter pass (see docs/inspector-executor-pattern.md).
+  // Using the inspector's close-contact list (via isContacting()) to throw
+  // out domain pairs that provably can't touch, before anyone pays the cost
+  // of a real residue-level contact count for them.
   for(int i=0;i<ClusterDomains::ndom;i++) {
     d1 = domains.at(i);
     for(int j=i ;j<ClusterDomains::ndom;j++) {
@@ -133,13 +150,16 @@ std::vector<Domain> ClusterDomains::cluster(
       }
       if (ClusterDomains::isContacting(d1,d2,iclose_raw,jclose_raw,nclose_raw)){
 	i_can_contact[n_can]=i;
-	j_can_contact[n_can]=j;	    
-	n_can++;	
+	j_can_contact[n_can]=j;
+	n_can++;
       }
     }
   }
 
-
+  // contacts_list is built once here, only for the pairs that survived the
+  // pre-filter above, and is never recomputed from residues again -- see
+  // combine()'s incremental update far below, which keeps this cache valid
+  // across every merge for the rest of cluster()'s do-while loop.
   std::vector<std::vector<int>> contacts_list((ClusterDomains::ndom), std::vector<int>(ClusterDomains::ndom));
   std::vector<std::vector<int>> dist = pdpDistMatrix.getDist();
   //int tmp=0;
