@@ -5,8 +5,6 @@ int PDPParameters::maxIndex=0;
 
 const int PDPParameters::MAXSIZE = 350;
 int PDPParameters::MAXLEN = 20000;
-const int PDPParameters::MAXDOM = 1000;
-const int PDPParameters::MAX_CUTS = 1000;
 const int PDPParameters::MIN_DOMAIN_LENGTH = 35;
 const int PDPParameters::ENDS = 12 ;
 const int PDPParameters::ENDSEND = 9;

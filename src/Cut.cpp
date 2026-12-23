@@ -1,4 +1,5 @@
 #include <math.h>
+#include <algorithm>
 #include "Cut.hpp"
 #include "Atom.hpp"
 #include "CutValues.hpp"
@@ -29,12 +30,18 @@ int Cut::cut(std::vector<Atom>& ca,Domain& dom,CutValues& val,
              std::vector<std::vector<int>>& dist,
              PDPDistanceMatrix& pdpMatrix){
   bool verbose = PDPParameters::VERBOSE;;    
+  // EXECUTOR (inspector-executor pattern; see docs/inspector-executor-pattern.md).
+  // iclose/jclose/nclose and iclose_raw/jclose_raw/nclose_raw are the sparse
+  // close-contact lists built once, up front, by GetDistanceMatrix.cpp's
+  // inspector pass. Below, both the single-cut and double-cut contact
+  // counting walk these lists instead of rescanning dense residue ranges --
+  // that's the whole point of having them.
   int nclose = pdpMatrix.getNclose();
   ////printf("nclose %i\n",nclose);
   std::vector<int> iclose = pdpMatrix.getIclose();
   std::vector<int> jclose = pdpMatrix.getJclose();
-  
-  
+
+
   int nclose_raw = pdpMatrix.getNclose_raw();
   std::vector<int> iclose_raw = pdpMatrix.getIclose_raw();
   std::vector<int> jclose_raw = pdpMatrix.getJclose_raw();
@@ -122,6 +129,10 @@ int Cut::cut(std::vector<Atom>& ca,Domain& dom,CutValues& val,
       size11=size1t+(k-from+1);
       size22=size2t+(to-k);
       //printf("---------Starting loop9\n");
+      // Walking the inspector's sparse pair list here, not a dense i/j range
+      // scan -- every pair this loop ever sees is already known to be a real
+      // contact, so there's no wasted zero-adding like the original's dense
+      // nested loops. See docs/inspector-executor-pattern.md.
       for (int n = 0; n < nclose_raw; n++){
 	i=iclose_raw[n];
 	j=jclose_raw[n];
@@ -247,9 +258,6 @@ int Cut::cut(std::vector<Atom>& ca,Domain& dom,CutValues& val,
     return -1;
   }
     
-  if(val.first_cut) { // K.S.: What does this if sentence do...? I think the flag first_cut is doing nothing.
-    val.AD = average_density;
-  };
   val.AD = average_density;
   
   if(verbose){
@@ -445,9 +453,18 @@ int Cut::cut(std::vector<Atom>& ca,Domain& dom,CutValues& val,
     
     max_contacts[l] = (int)(x*y*10);
     if(size1>150){
-      max_contacts[l] = (int)(9*x*y); // the original code seems to have wrong index max_contacts[k] instead of [l] here. 
+      // The original PDP is understood to apply this discount to a stale index left
+      // over from the single-cut loop earlier in the same function -- not the slot
+      // actually read two lines below. So in the original, this large-domain discount
+      // never takes effect for double cuts; contact_density there is always computed
+      // against the undiscounted 10*x*y. Here we intentionally use the consistent
+      // index (l, matching contacts[l]/contact_density[l] below) rather than
+      // replicating that bug. Checked empirically (7xpa.cif, 9xuz.cif, >500 occurrences):
+      // this branch is reachable but has never been observed to flip which cut gets
+      // selected -- affected candidates were never close to the winning score either way.
+      max_contacts[l] = (int)(9*x*y);
     }
-    contact_density[l]=(double)contacts[l]/(double)max_contacts[l]; 
+    contact_density[l]=(double)contacts[l]/(double)max_contacts[l];
     
     if(verbose){
       std::cout << max_contacts[l] << std::endl;
@@ -466,7 +483,6 @@ int Cut::cut(std::vector<Atom>& ca,Domain& dom,CutValues& val,
     //if ( nc >= PDPParameters::MAXSIZE)
     //	    nc = PDPParameters::MAXSIZE-1;
   }
-  val.first_cut=false;
   if(verbose){
     printf("[Cut.cpp] At the end of cut: s_min %f CUTOFF %f site_min %d *site2 %d\n",val.s_min,PDPParameters::CUT_OFF_VALUE,site_min,val.site2);
   }

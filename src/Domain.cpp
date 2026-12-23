@@ -23,10 +23,6 @@ Segment& Domain::getSegmentAtPos(int pos) {
     return segments[pos];
 }
 
-int Domain::getNSeg() const {
-    return nseg;
-}
-
 bool Domain::operator<(const Domain& other) const {
     if (id.empty()) {
         return true;

@@ -1,3 +1,4 @@
+#include <stdexcept>
 #include "CutDomain.hpp"
 
 CutDomain::CutDomain(std::vector<Atom> &ca, PDPDistanceMatrix &pdpMatrix, std::vector<int> &init_cutsites){
@@ -8,7 +9,7 @@ CutDomain::CutDomain(std::vector<Atom> &ca, PDPDistanceMatrix &pdpMatrix, std::v
     this->init_cutsites = init_cutsites;
 }
 
-void CutDomain::cutDomain(Domain& dom, CutSites& cut_sites,PDPDistanceMatrix& pdpMatrix, CutValues& val) {
+void CutDomain::cutDomain(Domain& dom, PDPDistanceMatrix& pdpMatrix, CutValues& val) {
   bool verbose_cut = PDPParameters::VERBOSE;;
   int site = -1;
   val.site2 = 0;
@@ -40,8 +41,6 @@ void CutDomain::cutDomain(Domain& dom, CutSites& cut_sites,PDPDistanceMatrix& pd
     return;
   }
     
-    cut_sites.addNcuts(1);
-    cut_sites.pushbackCutSites(site);
     if (verbose_cut){
       std::cout << "[CutDomain.cpp] CUT SITE1 = " << site << std::endl;
       std::cout << "[CutDomain.cpp] CUT SITE2 = " << val.site2 << std::endl;
@@ -74,6 +73,19 @@ void CutDomain::cutDomain(Domain& dom, CutSites& cut_sites,PDPDistanceMatrix& pd
 	      dom2.getSegmentAtPos(dom2.getNseg()).setFrom(site);
 	      dom2.addNseg(1);
 	      dom2.addSize(dom.getSegmentAtPos(i).getTo() - site + 1);
+            } else {
+	      // site exactly equals this segment's from or to. Every candidate
+	      // site Cut::cut() can return is required to clear the ENDS/ENDSEND
+	      // margin (>0) from every segment boundary, so this should be
+	      // unreachable; if it ever fires, the alternative is silently
+	      // dropping this segment's residues from both dom1 and dom2 rather
+	      // than raising anything, so make it loud instead.
+	      throw std::runtime_error(
+	        "CutDomain::cutDomain single-cut: site " + std::to_string(site) +
+	        " exactly matches segment boundary [" +
+	        std::to_string(dom.getSegmentAtPos(i).getFrom()) + "," +
+	        std::to_string(dom.getSegmentAtPos(i).getTo()) +
+	        "] -- this should be unreachable given the ENDS/ENDSEND margin");
             }
 
         }
@@ -125,6 +137,18 @@ void CutDomain::cutDomain(Domain& dom, CutSites& cut_sites,PDPDistanceMatrix& pd
 	  dom1.addSize(dom1.getSegmentAtPos(dom1.getNseg()).getTo() - dom1.getSegmentAtPos(dom1.getNseg()).getFrom() + 1);
 	  dom1.addNseg(1);
 	}
+	else {
+	  // site or site2 exactly equals this segment's from or to. Same
+	  // unreachable-by-margin situation as the single-cut case above --
+	  // make it loud rather than silently dropping this segment.
+	  throw std::runtime_error(
+	    "CutDomain::cutDomain double-cut: site " + std::to_string(site) +
+	    " / site2 " + std::to_string(val.site2) +
+	    " exactly matches segment boundary [" +
+	    std::to_string(dom.getSegmentAtPos(i).getFrom()) + "," +
+	    std::to_string(dom.getSegmentAtPos(i).getTo()) +
+	    "] -- this should be unreachable given the ENDS/ENDSEND margin");
+	}
       }
     }
 
@@ -140,7 +164,7 @@ void CutDomain::cutDomain(Domain& dom, CutSites& cut_sites,PDPDistanceMatrix& pd
     }
 
 
-    cutDomain(dom1, cut_sites, pdpMatrix, val);
+    cutDomain(dom1, pdpMatrix, val);
 
     /**
     if(verbose){
@@ -168,7 +192,7 @@ void CutDomain::cutDomain(Domain& dom, CutSites& cut_sites,PDPDistanceMatrix& pd
     }
 
     
-    cutDomain(dom2, cut_sites, pdpMatrix, val);
+    cutDomain(dom2, pdpMatrix, val);
 
 };
 

@@ -53,7 +53,16 @@ PDPDistanceMatrix GetDistanceMatrix::getDistanceMatrix(std::vector<Atom>& protei
   dt3=49;
   dt4=36;
 
-  // counter loop to count loosest contacts 
+  // INSPECTOR (inspector-executor pattern; see docs/inspector-executor-pattern.md).
+  // This whole function is the one-time "inspector" pass: scan every residue
+  // pair once and record which ones are actually close enough to matter.
+  // Cut.cpp and ClusterDomains.cpp are the "executors" far downstream -- they
+  // never rescan residue pairs themselves, they just walk the sparse lists
+  // built here (iclose_raw/jclose_raw/nclose_raw below, and the tighter
+  // iclose/jclose/nclose). Unlike an MD neighbor list, this never goes stale
+  // and is never rebuilt: the structure doesn't move during a run, so one
+  // inspector pass is valid for the whole computation.
+  // counter loop to count loosest contacts
   for(i=0; i < (int)protein.size(); i++) {
     Atom ca1 = protein.at(i);
     for(j=i; j < (int)protein.size(); j++) {
@@ -191,6 +200,8 @@ PDPDistanceMatrix GetDistanceMatrix::getDistanceMatrix(std::vector<Atom>& protei
       }
     }
   }
+  // Package up the inspector's output (PDPDistanceMatrix) and hand it to the
+  // executors (Cut.cpp, ClusterDomains.cpp) -- see docs/inspector-executor-pattern.md.
   PDPDistanceMatrix matrix;
   matrix.setNclose(nclose);
   matrix.setIclose(iclose);
