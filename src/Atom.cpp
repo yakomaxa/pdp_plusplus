@@ -76,3 +76,19 @@ int Atom::getIndexOrg(){
     return this->indexorg;
 } ;
 
+void Atom::setAuthChain(std::string chain){
+    this->authChain = chain;
+};
+
+std::string Atom::getAuthChain(){
+    return this->authChain;
+} ;
+
+void Atom::setAuthIndexOrg(int resi){
+    this->authIndexOrg = resi;
+};
+
+int Atom::getAuthIndexOrg(){
+    return this->authIndexOrg;
+} ;
+

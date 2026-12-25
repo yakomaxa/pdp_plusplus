@@ -37,6 +37,9 @@ static void resolveOriginalCoords(std::vector<Domain>& domains,
       seg.setToOrg(ca[seg.getTo()].getIndexOrg());
       seg.setChain(ca[seg.getTo()].getChain());
       seg.setChainId(ca[seg.getTo()].getChainId());
+      seg.setAuthFromOrg(ca[seg.getFrom()].getAuthIndexOrg());
+      seg.setAuthToOrg(ca[seg.getTo()].getAuthIndexOrg());
+      seg.setAuthChain(ca[seg.getTo()].getAuthChain());
     }
   }
 }
@@ -77,6 +80,11 @@ static void printUsage(const char* prog, bool full = false) {
   std::cerr << "  --chain id ...  restrict processing to the given chain(s) (auth_asym_id)\n";
   std::cerr << "  --single-chain  never merge domains across different chains\n";
   std::cerr << "  --include-path  include source file path in _pdp.source_path (CIF output)\n";
+  std::cerr << "  --use-auth      use auth_seq_id/auth_asym_id for the convenience from/to\n";
+  std::cerr << "                  fields and .pml selections on .cif input (default: label_seq_id/\n";
+  std::cerr << "                  label_asym_id; .pdb input always uses auth, this flag is a no-op there;\n";
+  std::cerr << "                  JSON output always reports both schemes explicitly either way)\n";
+  std::cerr << "  --use-label     explicit opposite of --use-auth (the default; accepted for symmetry)\n";
   if (!full) {
     std::cerr << "  --helpfull      show advanced algorithm-tuning parameters\n";
     return;
@@ -195,6 +203,10 @@ int main(int argc, char* argv[]) {
       singleChainMode = true;
     } else if (arg == "--include-path") {
       outflags.include_path = true;
+    } else if (arg == "--use-auth") {
+      PDPParameters::USE_AUTH_PRIMARY = true;
+    } else if (arg == "--use-label") {
+      PDPParameters::USE_AUTH_PRIMARY = false;
     } else if (arg == "--helpfull") {
       printUsage(argv[0], true);
       return 0;

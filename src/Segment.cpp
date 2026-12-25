@@ -25,6 +25,13 @@ void Segment::setChain(std::string chain) { chain_ = chain; }
 int Segment::getChainId() const { return chainid_; }
 void Segment::setChainId(int chainid) { chainid_ = chainid; }
 
+int Segment::getAuthFromOrg() const { return auth_from_org_; }
+void Segment::setAuthFromOrg(int from) { auth_from_org_ = from; }
+int Segment::getAuthToOrg() const { return auth_to_org_; }
+void Segment::setAuthToOrg(int to) { auth_to_org_ = to; }
+std::string Segment::getAuthChain() const { return auth_chain_; }
+void Segment::setAuthChain(std::string chain) { auth_chain_ = chain; }
+
 
 // Overloaded operators
 bool Segment::operator==(const Segment& other) const {

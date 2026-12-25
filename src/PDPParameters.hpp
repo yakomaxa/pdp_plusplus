@@ -66,6 +66,17 @@ public:
 
     static bool VERBOSE; // -vv: print internal computation detail.
     static bool SINGLE_CHAIN_MODE; // --single-chain: ClusterDomains::cluster() refuses to merge domains whose residues come from different chains.
+    // --use-auth / --use-label (default false = label for .cif input,
+    // matching long-standing behavior; always auth for .pdb input
+    // regardless, since that format has no label numbering at all).
+    // Only affects which scheme drives the convenience "from"/"to" JSON
+    // fields and the .pml resi selections -- DomainWriter.cpp's JSON
+    // always reports both label_seq_id and auth_seq_id explicitly
+    // (when both exist) regardless of this flag. Never affects which
+    // residues get cut into which domain -- that's decided purely from
+    // 0-based array positions, before either numbering scheme enters
+    // the picture.
+    static bool USE_AUTH_PRIMARY;
 
 
   void setMAXLEN(int maxlen);
