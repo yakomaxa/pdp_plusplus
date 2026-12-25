@@ -204,6 +204,11 @@ std::vector<Atom> Structure::getRepresentativeAtomArray(){
 	    }
 
 	    Atoms[index].setIndexOrg(resi);
+	    // Always the auth side, regardless of which scheme drove `resi`
+	    // above -- chain.name is auth_asym_id and residue.seqid is
+	    // auth_seq_id in every branch, gemmi convention.
+	    Atoms[index].setAuthChain(chain.name);
+	    Atoms[index].setAuthIndexOrg(stoi(residue.seqid.str()));
 	    Atoms[index].setChainId(chainid);
 	    Atoms[index].setResidue(residue.name);
 	    if (PDPParameters::VERBOSE){

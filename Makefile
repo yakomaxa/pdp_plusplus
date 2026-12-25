@@ -17,3 +17,10 @@ $(OBJS): $(HEADERS)
 
 clean:
 	rm -f $(OBJS) $(TARGET)
+
+test: $(TARGET)
+	pytest
+# pdp++-only smoke tests always run. The original-vs-pdp++ comparison
+# tests skip themselves if no `pdp` binary is found (set PDP_ORIGINAL_BIN
+# to point at a local build; its source is never part of this repo).
+# Requires: pip install pytest gemmi

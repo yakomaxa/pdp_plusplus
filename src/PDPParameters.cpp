@@ -23,6 +23,7 @@ int PDPParameters::MIN_STRUCT_SIZE = 3;
 std::string PDPParameters::INPUT_FILETYPE;
 bool PDPParameters::VERBOSE = false;
 bool PDPParameters::SINGLE_CHAIN_MODE = false;
+bool PDPParameters::USE_AUTH_PRIMARY = false;
 
 void PDPParameters::setMAXLEN(int MAXLEN){
   this->MAXLEN = MAXLEN;

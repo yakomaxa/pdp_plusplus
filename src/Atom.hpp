@@ -11,7 +11,16 @@ private:
   std::string residue;
   int indexorg;
   int chainid;
-    
+  // Always the auth_asym_id/auth_seq_id, regardless of input type -- unlike
+  // chain/indexorg above, which hold whichever scheme (label for .cif, auth
+  // for .pdb) the rest of the pipeline's internal matching logic is keyed
+  // to. For .pdb input these are identical to chain/indexorg; for .cif
+  // input they're the complementary auth-side values alongside the
+  // label-side ones already in chain/indexorg. Reporting-only -- never used
+  // for residue matching.
+  std::string authChain;
+  int authIndexOrg;
+
 public:
     Atom();
     ~Atom();
@@ -33,6 +42,11 @@ public:
 
     void setIndexOrg(int resi) ;
     int getIndexOrg() ;
+
+    void setAuthChain(std::string chain) ;
+    std::string getAuthChain() ;
+    void setAuthIndexOrg(int resi) ;
+    int getAuthIndexOrg() ;
 };
 
 #endif

@@ -74,9 +74,14 @@ static DomainSeq filterDomainStructure(Domain& dom,
 	    gemmi::ResidueSpan polymer=out_chain.whole();
 	    if (!polymer.empty()){
 	      std::string seq = gemmi::make_one_letter_sequence(polymer);
+	      // .pdb input has no label_seq_id/label_asym_id at all -- leave
+	      // those slots empty rather than duplicating the auth values,
+	      // so writeDomainJson() knows to omit them entirely.
 	      std::vector<std::string> data_tmp  =  {std::to_string(si),
-						     "auth_asym_id", chain.name,
-						     "auth_seq_id", std::to_string(seg.getFromOrg()), std::to_string(seg.getToOrg()), seq};
+						     "", chain.name,
+						     "", "",
+						     std::to_string(seg.getFromOrg()), std::to_string(seg.getToOrg()),
+						     seq};
 	      data_for_json.push_back(data_tmp);
 	      fasta += ">auth_asym_id=" + chain.name + " segment=" + std::to_string(si) + " start:auth_seq_id=" + std::to_string(seg.getFromOrg()) + " end:auth_seq_id=" + std::to_string(seg.getToOrg())  + "\n" + seq + "\n";
 	    }
@@ -104,11 +109,17 @@ static DomainSeq filterDomainStructure(Domain& dom,
 	      gemmi::ResidueSpan polymer=out_chain.whole();
 	      if (!polymer.empty()){
 		std::string seq = gemmi::make_one_letter_sequence(polymer);
+		// mmCIF input: both schemes are always real here -- label from
+		// the segment's own matching-scheme bounds (seg.getFromOrg/
+		// getToOrg), auth from the complementary fields Main.cpp's
+		// resolveOriginalCoords() populated alongside them.
 		std::vector<std::string> data_tmp  =  {std::to_string(si),
-						       "label_asym_id", sub_id,
-						       "label_seq_id", std::to_string(seg.getFromOrg()), std::to_string(seg.getToOrg()), seq};
+						       sub_id, chain.name,
+						       std::to_string(seg.getFromOrg()), std::to_string(seg.getToOrg()),
+						       std::to_string(seg.getAuthFromOrg()), std::to_string(seg.getAuthToOrg()),
+						       seq};
 		data_for_json.push_back(data_tmp);
-		fasta += ">label_asym_id=" + sub_id + " segment=" + std::to_string(si) + " start:label_seq_id=" + std::to_string(seg.getFromOrg()) + " end:label_seq_id=" + std::to_string(seg.getToOrg())  + "\n" + seq + "\n";
+		fasta += ">label_asym_id=" + sub_id + " auth_asym_id=" + chain.name + " segment=" + std::to_string(si) + " start:label_seq_id=" + std::to_string(seg.getFromOrg()) + " end:label_seq_id=" + std::to_string(seg.getToOrg()) + " start:auth_seq_id=" + std::to_string(seg.getAuthFromOrg()) + " end:auth_seq_id=" + std::to_string(seg.getAuthToOrg())  + "\n" + seq + "\n";
 	      }
 	      out_model.chains.push_back(std::move(out_chain));
 	    }
@@ -140,6 +151,21 @@ void listdomains(std::vector<Domain>& domains) {
   }
 }
 
+// .pml resi selections need one scheme, and it has to match whatever
+// PyMOL's own cif_use_auth is set to when the structure is loaded, or the
+// selection grabs the wrong residues -- so this honors --use-auth/
+// --use-label explicitly rather than reusing Segment's own operator<<
+// (which always prints whichever scheme the rest of the pipeline's
+// internal matching logic is keyed to, not a user-selectable choice).
+static void writeResiSelection(std::ostream& out, const Segment& seg) {
+  if (PDPParameters::USE_AUTH_PRIMARY) {
+    out << "(resi " << seg.getAuthFromOrg() << "-" << seg.getAuthToOrg()
+        << " and chain " << seg.getAuthChain() << ")";
+  } else {
+    out << seg;
+  }
+}
+
 void listdomains(std::vector<Domain>& domains, const std::string& filename) {
   std::ofstream output_file(filename);
   if (!output_file) {
@@ -155,7 +181,7 @@ void listdomains(std::vector<Domain>& domains, const std::string& filename) {
     int flag = 0;
     for (int j = 0; j < dom.getNseg(); j++) {
       if (flag > 0) output_file << "+";
-      output_file << dom.getSegmentAtPos(j);
+      writeResiSelection(output_file, dom.getSegmentAtPos(j));
       flag++;
     }
     output_file << ";\n";
@@ -340,10 +366,16 @@ void writeDomainJson(std::vector<Domain>& naive_domains,
       << "\"min_struct_size\": " << PDPParameters::MIN_STRUCT_SIZE
       << "},\n";
   out << "\"domain_data\": [\n";
+  std::vector<int> emitted_indices;
   for (int di = 0; di < (int)naive_domains.size(); di++) {
+    if (tf_table[di] == "False" && !is_naive) continue;
+    emitted_indices.push_back(di);
+  }
+  for (size_t ii = 0; ii < emitted_indices.size(); ii++) {
+    int di = emitted_indices[ii];
     Domain& dom = naive_domains[di];
     std::string survived = tf_table[di];
-    
+
     out << "  {\n";
     out << "    \"domain_index\": " << di+1 << ",\n";
     if ( exts.size() >= 1 && (survived == "True" || is_naive)){
@@ -360,21 +392,41 @@ void writeDomainJson(std::vector<Domain>& naive_domains,
     int domain_size = 0;
     std::vector<std::vector<std::string>> data_dom = data_for_json[di];
     for (int si = 0; si < dom.getNseg(); si++) {
+      // [0]=segment_id, [1]=label_asym_id ("" if not applicable -- .pdb
+      // input), [2]=auth_asym_id, [3]=label_seq from, [4]=label_seq to
+      // ("" if not applicable), [5]=auth_seq from, [6]=auth_seq to,
+      // [7]=sequence. See filterDomainStructure() above.
       std::vector<std::string>  data = data_dom[si];
+      bool has_label = !data[3].empty();
       if (PDPParameters::VERBOSE){
-	std::cout << "[DomainWriter.cpp] domainID="<< di << " segmentID=" << data[0] << " asym_id=("<< data[1] << " "<< data[2] << ") seq_id=("<< data[3] << " from="<< data[4] << " to="<< data[5]  << ") sequence="<< data[6] << std::endl;
+	std::cout << "[DomainWriter.cpp] domainID="<< di << " segmentID=" << data[0] << " label_asym_id="<< data[1] << " auth_asym_id="<< data[2] << " label_seq=("<< data[3] << "-"<< data[4] << ") auth_seq=("<< data[5] << "-" << data[6] << ") sequence="<< data[7] << std::endl;
       }
       Segment& seg = dom.getSegmentAtPos(si);
-      domain_size +=  seg.getToOrg() - seg.getFromOrg() + 1;
+      // True residue count, from 0-based internal array positions -- these
+      // are always contiguous by construction (the array only ever holds
+      // residues that exist), unlike the exported label/auth numbers,
+      // which can have gaps (missing density, deliberate renumbering).
+      int seg_size = seg.getTo() - seg.getFrom() + 1;
+      domain_size += seg_size;
 
-      out << "      {\"segment_id\": " << data[0] 
-	  << ", \"chain\": \"" << seg.getChain() << "\""
-          << ", \"from\": " << seg.getFromOrg()
-          << ", \"to\": " << seg.getToOrg()
-	  << ", \"sequence\": \"" << data[6] << "\""
-	  << ", \"seq_id\": {\"type\": \"" << data[3] << "\", \"from\": " << data[4] << ", \"to\": " << data[5] << "}"
-	  << ", \"asym_id\": {\"type\": \"" << data[1] << "\", \"id\": \"" << data[2] << "\"}"
-	  << "}";
+      bool use_auth = PDPParameters::USE_AUTH_PRIMARY || !has_label;
+      const std::string& primary_from = use_auth ? data[5] : data[3];
+      const std::string& primary_to   = use_auth ? data[6] : data[4];
+      const std::string& primary_chain = use_auth ? data[2] : data[1];
+
+      out << "      {\"segment_id\": " << data[0]
+	  << ", \"chain\": \"" << primary_chain << "\""
+          << ", \"from\": " << primary_from
+          << ", \"to\": " << primary_to
+	  << ", \"n_residue\": " << seg_size
+	  << ", \"sequence\": \"" << data[7] << "\""
+	  << ", \"auth_asym_id\": \"" << data[2] << "\""
+	  << ", \"auth_seq_id\": {\"from\": " << data[5] << ", \"to\": " << data[6] << "}";
+      if (has_label) {
+	out << ", \"label_asym_id\": \"" << data[1] << "\""
+	    << ", \"label_seq_id\": {\"from\": " << data[3] << ", \"to\": " << data[4] << "}";
+      }
+      out << "}";
       if (si < dom.getNseg() - 1) out << ",";
       out << "\n";
     }
@@ -382,7 +434,7 @@ void writeDomainJson(std::vector<Domain>& naive_domains,
     out << "    \"n_residue\": " << domain_size << ",\n";
     out << "    \"survived_cleanup\": \"" << survived << "\"\n";
     out << "  }";
-    if (di < (int)naive_domains.size() - 1) out << ",";
+    if (ii + 1 < emitted_indices.size()) out << ",";
     out << "\n";
   }
   out << "]}\n";
