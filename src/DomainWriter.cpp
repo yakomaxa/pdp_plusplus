@@ -340,10 +340,16 @@ void writeDomainJson(std::vector<Domain>& naive_domains,
       << "\"min_struct_size\": " << PDPParameters::MIN_STRUCT_SIZE
       << "},\n";
   out << "\"domain_data\": [\n";
+  std::vector<int> emitted_indices;
   for (int di = 0; di < (int)naive_domains.size(); di++) {
+    if (tf_table[di] == "False" && !is_naive) continue;
+    emitted_indices.push_back(di);
+  }
+  for (size_t ii = 0; ii < emitted_indices.size(); ii++) {
+    int di = emitted_indices[ii];
     Domain& dom = naive_domains[di];
     std::string survived = tf_table[di];
-    
+
     out << "  {\n";
     out << "    \"domain_index\": " << di+1 << ",\n";
     if ( exts.size() >= 1 && (survived == "True" || is_naive)){
@@ -382,7 +388,7 @@ void writeDomainJson(std::vector<Domain>& naive_domains,
     out << "    \"n_residue\": " << domain_size << ",\n";
     out << "    \"survived_cleanup\": \"" << survived << "\"\n";
     out << "  }";
-    if (di < (int)naive_domains.size() - 1) out << ",";
+    if (ii + 1 < emitted_indices.size()) out << ",";
     out << "\n";
   }
   out << "]}\n";
