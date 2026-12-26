@@ -1,0 +1,12 @@
+# build artifacts
+*.o
+/pdp++
+src/Version.hpp
+
+# macOS
+.DS_Store
+
+# python
+__pycache__/
+*.pyc
+.pytest_cache/

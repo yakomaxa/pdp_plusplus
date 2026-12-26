@@ -16,6 +16,7 @@
 #include "PDPParameters.hpp"
 #include "SegmentComparator.hpp"
 #include "DomainWriter.hpp"
+#include "Version.hpp"
 
 enum class DomainStage { NAIVE, REMOVED };
 
@@ -85,6 +86,7 @@ static void printUsage(const char* prog, bool full = false) {
   std::cerr << "                  label_asym_id; .pdb input always uses auth, this flag is a no-op there;\n";
   std::cerr << "                  JSON output always reports both schemes explicitly either way)\n";
   std::cerr << "  --use-label     explicit opposite of --use-auth (the default; accepted for symmetry)\n";
+  std::cerr << "  --version       print version info and exit\n";
   if (!full) {
     std::cerr << "  --helpfull      show advanced algorithm-tuning parameters\n";
     return;
@@ -133,6 +135,10 @@ static bool parseNonNegativeInt(const char* s, int& out) {
 int main(int argc, char* argv[]) {
   if (argc >= 2 && std::string(argv[1]) == "--helpfull") {
     printUsage(argv[0], true);
+    return 0;
+  }
+  if (argc >= 2 && std::string(argv[1]) == "--version") {
+    std::cout << "pdp++ " << PDP_GIT_VERSION << " (built " << PDP_BUILD_DATE << ")\n";
     return 0;
   }
   if (argc < 2 || argv[1][0] == '-') {
@@ -209,6 +215,9 @@ int main(int argc, char* argv[]) {
       PDPParameters::USE_AUTH_PRIMARY = false;
     } else if (arg == "--helpfull") {
       printUsage(argv[0], true);
+      return 0;
+    } else if (arg == "--version") {
+      std::cout << "pdp++ " << PDP_GIT_VERSION << " (built " << PDP_BUILD_DATE << ")\n";
       return 0;
     } else if (arg == "--cut-off-value" && i + 1 < argc) {
       if (!parseNonNegativeFloat(argv[++i], PDPParameters::CUT_OFF_VALUE)) {

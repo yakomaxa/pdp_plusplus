@@ -14,9 +14,9 @@
 #include "Segment.hpp"
 #include "SegmentComparator.hpp"
 
-// TODO: set from git tag at build time
+#include "Version.hpp"
 static const char* SOFTWARE_NAME    = "PDP++";
-static const char* SOFTWARE_VERSION = "v1.0";
+static const char* SOFTWARE_VERSION = PDP_GIT_VERSION;
 //static const char* REFERCENCE = "Under Preparation";
 static const char* REFERCENCE = "?";
 
