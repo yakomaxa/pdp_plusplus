@@ -37,6 +37,28 @@ static const gemmi::Atom* pickAtomByAltloc(const gemmi::Residue& residue,
   return best;
 }
 
+// --chain matches label_asym_id (each subchain's own id) by default on
+// .cif input, or auth_asym_id (chain.name) if --use-auth was given --
+// same scheme PDPParameters::USE_AUTH_PRIMARY already drives for output
+// reporting, so --chain and the reported numbering always agree even
+// with no flags given at all. .pdb input has no label scheme, so it's
+// always auth_asym_id there regardless (see filterByLabel's callers).
+// In label mode, a match on ANY of a chain's subchains includes the
+// WHOLE chain, keeping --chain's "select a whole chain" contract
+// regardless of which scheme picked it.
+static bool chainMatchesFilter(gemmi::Chain& chain,
+                                const std::set<std::string>& chainFilter,
+                                bool filterByLabel) {
+  if (chainFilter.empty()) return true;
+  if (filterByLabel) {
+    for (gemmi::ResidueSpan& sub : chain.subchains()) {
+      if (chainFilter.count(sub.subchain_id())) return true;
+    }
+    return false;
+  }
+  return chainFilter.count(chain.name) > 0;
+}
+
 static std::vector<std::vector<std::string>> extractPdpRows(
     const gemmi::cif::Document& doc) {
   static const int PDP_TAG_COUNT = 9;
@@ -70,21 +92,23 @@ Structure::Structure(std::string filename, const std::set<std::string>& chainFil
     std::cout << "[Structure.cpp] The input file type was recognized as " << PDPParameters::INPUT_FILETYPE << std::endl;
   }
  
+  bool filterByLabel = (PDPParameters::INPUT_FILETYPE != "pdb") && !PDPParameters::USE_AUTH_PRIMARY;
+
   this->numResidues = 0;
   int n_model = 0;
-  std::set<std::string> seenChains;
+  std::set<std::string> seenIds;
   for (gemmi::Model& model : this->structure.models){
     n_model += 1;
     if (n_model > 1){
       break;
     }
     for (gemmi::Chain& chain : model.chains) {
-      if (!this->chainFilter.empty() && !this->chainFilter.count(chain.name)){
+      if (!chainMatchesFilter(chain, this->chainFilter, filterByLabel)){
 	continue;
       }
-      seenChains.insert(chain.name);
       for (gemmi::ResidueSpan& sub : chain.subchains()){
 	std::string sub_id = sub.subchain_id();
+	seenIds.insert(filterByLabel ? sub_id : chain.name);
 	if ( sub.length() <= PDPParameters::MIN_CHAIN_LENGTH){
 	  if (PDPParameters::VERBOSE){
 	    std::cout << "[Structure.cpp]: Subchain " << sub_id << " was skipped as it's shorter than or equal to " << PDPParameters::MIN_CHAIN_LENGTH << std::endl;
@@ -113,7 +137,7 @@ Structure::Structure(std::string filename, const std::set<std::string>& chainFil
   if (!this->chainFilter.empty()){
     std::string missing;
     for (const std::string& requested : this->chainFilter){
-      if (!seenChains.count(requested)){
+      if (!seenIds.count(requested)){
 	if (!missing.empty()) missing += ", ";
 	missing += requested;
       }
@@ -122,7 +146,13 @@ Structure::Structure(std::string filename, const std::set<std::string>& chainFil
       std::set<std::string> availableSet;
       for (gemmi::Model& model : this->structure.models){
 	for (gemmi::Chain& chain : model.chains){
-	  availableSet.insert(chain.name);
+	  if (filterByLabel){
+	    for (gemmi::ResidueSpan& sub : chain.subchains()){
+	      availableSet.insert(sub.subchain_id());
+	    }
+	  }else{
+	    availableSet.insert(chain.name);
+	  }
 	}
 	break;
       }
@@ -131,12 +161,14 @@ Structure::Structure(std::string filename, const std::set<std::string>& chainFil
 	if (!available.empty()) available += ", ";
 	available += name;
       }
-      throw std::runtime_error("chain '" + missing + "' not found (available: " + available + ")");
+      std::string scheme = filterByLabel ? "label_asym_id" : "auth_asym_id";
+      throw std::runtime_error("chain '" + missing + "' not found as " + scheme + " (available: " + available + ")");
     }
   }
 };
 
 std::vector<Atom> Structure::getRepresentativeAtomArray(){
+  bool filterByLabel = (PDPParameters::INPUT_FILETYPE != "pdb") && !PDPParameters::USE_AUTH_PRIMARY;
   std::vector<Atom> Atoms(this->numResidues);
   int index=-1;
   int resi=0;
@@ -149,7 +181,7 @@ std::vector<Atom> Structure::getRepresentativeAtomArray(){
       break;
     }
     for (gemmi::Chain& chain : model.chains) {
-      if (!this->chainFilter.empty() && !this->chainFilter.count(chain.name)){
+      if (!chainMatchesFilter(chain, this->chainFilter, filterByLabel)){
 	continue;
       }
       for (gemmi::ResidueSpan& sub : chain.subchains()){
