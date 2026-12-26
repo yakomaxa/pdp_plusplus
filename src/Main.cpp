@@ -78,14 +78,17 @@ static void printUsage(const char* prog, bool full = false) {
   std::cerr << "Usage: " << prog << " <input> [-o prefix] [-f pdb|cif|pml|json|fasta|all ...] [-s naive|removed] [--chain id ...] [--single-chain] [--include-path] [-v|-vv]\n";
   std::cerr << "  -v              print domain listing to stdout\n";
   std::cerr << "  -vv             print computation details to stdout (exclusive with -v)\n";
-  std::cerr << "  --chain id ...  restrict processing to the given chain(s) (auth_asym_id)\n";
+  std::cerr << "  --chain id ...  restrict processing to the given chain(s), interpreted\n";
+  std::cerr << "                  under whichever scheme is active (see --use-auth/--use-label)\n";
   std::cerr << "  --single-chain  never merge domains across different chains\n";
   std::cerr << "  --include-path  include source file path in _pdp.source_path (CIF output)\n";
-  std::cerr << "  --use-auth      use auth_seq_id/auth_asym_id for the convenience from/to\n";
-  std::cerr << "                  fields and .pml selections on .cif input (default: label_seq_id/\n";
-  std::cerr << "                  label_asym_id; .pdb input always uses auth, this flag is a no-op there;\n";
-  std::cerr << "                  JSON output always reports both schemes explicitly either way)\n";
-  std::cerr << "  --use-label     explicit opposite of --use-auth (the default; accepted for symmetry)\n";
+  std::cerr << "  --use-auth      use auth_seq_id/auth_asym_id for .cif input: --chain's ids,\n";
+  std::cerr << "                  the convenience from/to fields, and .pml selections (default:\n";
+  std::cerr << "                  label_seq_id/label_asym_id for all three; .pdb input always uses\n";
+  std::cerr << "                  auth for all three regardless, this flag is a no-op there; JSON\n";
+  std::cerr << "                  output always reports both schemes explicitly either way; CIF\n";
+  std::cerr << "                  output is unaffected by either flag)\n";
+  std::cerr << "  --use-label     explicit opposite of --use-auth (the default)\n";
   std::cerr << "  --version       print version info and exit\n";
   if (!full) {
     std::cerr << "  --helpfull      show advanced algorithm-tuning parameters\n";
